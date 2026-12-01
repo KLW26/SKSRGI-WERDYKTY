@@ -5372,9 +5372,8 @@ async function requestAccusedEvidenceDm(caseId, opts) {
 function accusedEvidenceDmProblem(res, pl) {
     const status = res && res.status;
     if (status === "dm_failed") {
-        return (pl ? "Discord nie przyjął wiadomości prywatnej" : "Discord did not accept the direct message") +
-            (res.error ? ` (${res.error})` : "") +
-            (pl ? " — najczęściej kierowca ma wyłączone wiadomości prywatne od członków serwera." : " — usually the driver has DMs from server members turned off.");
+        return (pl ? "Bot nie zdołał wysłać wiadomości prywatnej." : "The bot could not send the direct message.") +
+            (res.error ? (pl ? " Powód: " : " Reason: ") + res.error : "");
     }
     if (status === "no_discord_id") return pl ? "Oskarżony nie ma poprawnego Discord ID w zgłoszeniu." : "The accused has no valid Discord ID in the report.";
     return null;
@@ -5418,6 +5417,22 @@ async function accusedEvidenceRequestSaved(caseId, before) {
         await new Promise(done => setTimeout(done, 1000)); // zapis Workera może dojść chwilę po odpowiedzi
     }
     return false;
+}
+
+// Szczegóły nieudanej wysyłki do okna z błędem: użyte Discord ID, powód zapisany przez Workera w bazie
+// i jego surowa odpowiedź (status dm_failed sam nie mówi, co odrzucił Discord).
+async function accusedEvidenceFailureDetails(caseId, accusedId, res) {
+    let stored = "";
+    for (let i = 0; i < 3 && !stored; i++) {
+        if (i) await new Promise(done => setTimeout(done, 1000));
+        try {
+            const v = (await database.ref(`incidents/${caseId}/accusedEvidence/error`).once("value")).val();
+            if (v) stored = typeof v === "string" ? v : JSON.stringify(v);
+        } catch (e) { break; }
+    }
+    return `Discord ID w zgłoszeniu: ${String(accusedId || "").trim() || "brak"}\n` +
+        `Powód zapisany przez bota: ${stored.slice(0, 600) || "brak"}\n` +
+        `Odpowiedź bota: ${JSON.stringify(res).slice(0, 600)}`;
 }
 
 function accusedEvidenceInfo(r) {
@@ -5494,7 +5509,7 @@ function accusedEvidenceChipHtml(r) {
     if (info.waiting) chip = `<span class="case-chip chip-ae-wait" title="Oskarżony ma czas na dowód do ${escapeHtml(formatTimestamp(info.deadline))}${info.custom ? " (wpisany czas: " + escapeHtml(accusedEvidenceFormatMinutes(info.minutes)) + ")" : ""}. Do tego czasu nie można przyjąć zgłoszenia ani wydać werdyktu.">⏳ ${info.again ? "Ponowna prośba o dowód" : "Dowód oskarżonego"}: ${escapeHtml(accusedEvidenceLeftText(info.deadline - Date.now()))}</span>`;
     else if (info.state === "submitted") chip = `<span class="case-chip chip-ae-ok" title="Oskarżony dodał dowód — widać go w kolumnie „Dowody” zgłoszenia oraz w „Oświadczeniach stron”.">📎 Dowód oskarżonego</span>`;
     else if (info.state === "declined") chip = `<span class="case-chip chip-ae-none" title="Oskarżony zaznaczył na Discordzie, że nie ma dowodu.">🚫 Oskarżony: brak dowodu</span>`;
-    else if (info.state === "dm_failed") chip = `<span class="case-chip chip-ae-fail" onclick="resendAccusedEvidenceDm('${id}')" title="Bot nie mógł wysłać wiadomości${info.error ? " (" + escapeHtml(info.error) + ")" : ""} — zwykle oskarżony ma wyłączone wiadomości prywatne. Kliknij, aby spróbować ponownie.">✉️ DM nie dotarł — ponów</span>`;
+    else if (info.state === "dm_failed") chip = `<span class="case-chip chip-ae-fail" onclick="resendAccusedEvidenceDm('${id}')" title="Bot nie mógł wysłać wiadomości${info.error ? " (" + escapeHtml(info.error) + ")" : ""}. Kliknij, aby spróbować ponownie.">✉️ DM nie dotarł — ponów</span>`;
     else if (info.overridden) chip = `<span class="case-chip chip-ae-none" title="Blokadę pominął steward przed terminem.">⏭ Bez dowodu oskarżonego</span>`;
     else if (info.expired) chip = `<span class="case-chip chip-ae-none" title="Oskarżony nie odpowiedział w terminie — zgłoszenie można przyjąć.">⌛ Oskarżony nie odpowiedział</span>`;
     return chip + againChip;
@@ -5528,7 +5543,7 @@ async function resendAccusedEvidenceDm(caseId, again) {
         const requestedBefore = await accusedEvidenceRequestedAt(caseId);
         const res = await requestAccusedEvidenceDm(caseId, { resend: true, again: !!(again && info), minutes: picked.minutes });
         const problem = accusedEvidenceDmProblem(res, true);
-        if (problem) alert(`Wiadomość do oskarżonego (${who}) w sprawie ${caseLabel} NIE dotarła.\n\n${problem}`);
+        if (problem) alert(`Wiadomość do oskarżonego (${who}) w sprawie ${caseLabel} NIE dotarła.\n\n${problem}\n\n${await accusedEvidenceFailureDetails(caseId, r.accusedDiscordId, res)}`);
         else if (!(await accusedEvidenceRequestSaved(caseId, requestedBefore))) {
             alert(`Bot odpowiedział bez błędu, ale nie zapisał w bazie nowej prośby dla sprawy ${caseLabel}. Wysłanie wiadomości do ${who} NIE jest potwierdzone.\n\nOdpowiedź bota (skopiuj ją przy zgłaszaniu błędu):\n${JSON.stringify(res).slice(0, 600)}`);
             return;
@@ -24324,7 +24339,7 @@ async function runBulk(list, pickedCount) {
     const tag = r => `${r.fiaId || r.id} (${r.accusedNick || "?"})`;
     const lines = [`✉️ Wysłano: ${out.sent.length} (czas na dowód: ${timeLabel})`];
     if (out.timeNotSaved.length) lines.push(`Nie zapisano wpisanego czasu w bazie (strona liczy tam domyślne ${ACCUSED_EVIDENCE_HOURS} h): ${out.timeNotSaved.map(tag).join(", ")}`);
-    if (out.dmFailed.length) lines.push(`DM nie dotarł (zablokowane PV): ${out.dmFailed.map(tag).join(", ")}`);
+    if (out.dmFailed.length) lines.push(`DM nie dotarł: ${out.dmFailed.map(tag).join(", ")}`);
     if (out.noId.length) lines.push(`Brak poprawnego Discord ID: ${out.noId.map(tag).join(", ")}`);
     if (out.errors.length) lines.push(`Błędy:\n${out.errors.slice(0, 10).join("\n")}${out.errors.length > 10 ? `\n… i ${out.errors.length - 10} więcej` : ""}`);
     const rest = list.length - out.sent.length - out.dmFailed.length - out.noId.length - out.errors.length;
