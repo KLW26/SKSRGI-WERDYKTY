@@ -5368,6 +5368,58 @@ async function requestAccusedEvidenceDm(caseId, opts) {
     return out;
 }
 
+// Powód, dla którego wiadomość nie poszła, mimo że Worker odpowiedział bez błędu HTTP. null = brak takiego powodu.
+function accusedEvidenceDmProblem(res, pl) {
+    const status = res && res.status;
+    if (status === "dm_failed") {
+        return (pl ? "Discord nie przyjął wiadomości prywatnej" : "Discord did not accept the direct message") +
+            (res.error ? ` (${res.error})` : "") +
+            (pl ? " — najczęściej kierowca ma wyłączone wiadomości prywatne od członków serwera." : " — usually the driver has DMs from server members turned off.");
+    }
+    if (status === "no_discord_id") return pl ? "Oskarżony nie ma poprawnego Discord ID w zgłoszeniu." : "The accused has no valid Discord ID in the report.";
+    return null;
+}
+
+// Prośba wysyłana automatycznie po złożeniu zgłoszenia. Zwraca null (brak błędu albo bot jeszcze nie
+// odpowiedział w waitMs) albo powód, dla którego wiadomość nie poszła. Powód trafia też do Dziennika akcji.
+async function sendAutoAccusedEvidenceRequest(caseId, who, waitMs) {
+    const pl = currentLang === "pl";
+    const request = requestAccusedEvidenceDm(caseId)
+        .then(res => accusedEvidenceDmProblem(res, pl))
+        .catch(err => {
+            const code = (err && (err.code || (err.status && "HTTP " + err.status))) || "";
+            const msg = (err && err.message) || String(err);
+            return msg + (code && !msg.includes(code) ? ` [${code}]` : "");
+        })
+        .then(problem => {
+            if (problem) {
+                console.warn("Prośba o dowód oskarżonego (Discord):", problem);
+                logAction(who, "REPORT", caseId, `Automatyczna prośba o dowód do oskarżonego NIE wyszła. Powód: ${problem}`);
+            }
+            return problem;
+        });
+    return Promise.race([request, new Promise(done => setTimeout(() => done(null), waitMs))]);
+}
+
+// Czas ostatniej prośby zapisany przez Workera: 0 = brak wpisu, null = nie udało się odczytać.
+async function accusedEvidenceRequestedAt(caseId) {
+    try {
+        const snap = await database.ref(`incidents/${caseId}/accusedEvidence/requestedAt`).once("value");
+        return Number(snap.val()) || 0;
+    } catch (e) { return null; }
+}
+
+// false = Worker odpowiedział „OK”, ale w bazie nie pojawiła się nowa prośba.
+async function accusedEvidenceRequestSaved(caseId, before) {
+    if (before === null) return true; // nie ma z czym porównać
+    for (let i = 0; i < 4; i++) {
+        const now = await accusedEvidenceRequestedAt(caseId);
+        if (now === null || (now && now !== before)) return true;
+        await new Promise(done => setTimeout(done, 1000)); // zapis Workera może dojść chwilę po odpowiedzi
+    }
+    return false;
+}
+
 function accusedEvidenceInfo(r) {
     const ae = r && r.accusedEvidence;
     if (!ae || typeof ae !== "object" || !ae.status) return null;
@@ -5473,9 +5525,14 @@ async function resendAccusedEvidenceDm(caseId, again) {
     if (!picked) return;
     const timeLabel = accusedEvidenceFormatMinutes(picked.minutes);
     try {
+        const requestedBefore = await accusedEvidenceRequestedAt(caseId);
         const res = await requestAccusedEvidenceDm(caseId, { resend: true, again: !!(again && info), minutes: picked.minutes });
-        if (res.status === "dm_failed") showToast("✉️ DM nie dotarł", "Oskarżony prawdopodobnie ma wyłączone wiadomości prywatne.");
-        else if (res.status === "no_discord_id") showToast("✉️ Brak Discord ID", "Oskarżony nie ma poprawnego Discord ID w zgłoszeniu.");
+        const problem = accusedEvidenceDmProblem(res, true);
+        if (problem) alert(`Wiadomość do oskarżonego (${who}) w sprawie ${caseLabel} NIE dotarła.\n\n${problem}`);
+        else if (!(await accusedEvidenceRequestSaved(caseId, requestedBefore))) {
+            alert(`Bot odpowiedział bez błędu, ale nie zapisał w bazie nowej prośby dla sprawy ${caseLabel}. Wysłanie wiadomości do ${who} NIE jest potwierdzone.\n\nOdpowiedź bota (skopiuj ją przy zgłaszaniu błędu):\n${JSON.stringify(res).slice(0, 600)}`);
+            return;
+        }
         else showToast(again ? "🔁 Ponowna prośba o dowód wysłana" : "✉️ Prośba o dowód wysłana", `${r.accusedNick || "Oskarżony"} · ${caseLabel} · czas: ${timeLabel}`);
         if (res.customTimeError) alert(`Prośba poszła, ale nie udało się zapisać wpisanego czasu (${timeLabel}) w bazie, więc strona liczy domyślne ${ACCUSED_EVIDENCE_HOURS} h.\n\nPowód: ${res.customTimeError}\n\nSprawdź, czy reguły bazy pozwalają stewardowi zapisywać staffIncidents/<sprawa>/accusedEvidence/customTime.`);
         if (again && info && res.status !== "dm_failed" && res.status !== "no_discord_id") {
@@ -5484,7 +5541,8 @@ async function resendAccusedEvidenceDm(caseId, again) {
             try { await logAction(by, "VERDICT", r.id, `Ponownie poproszono oskarżonego (${who}) o dowód przez Discord, czas na dowód: ${timeLabel} (poprzedni stan: ${info.state}).`); } catch (e) {}
         }
     } catch (err) {
-        alert((again ? "Nie udało się wysłać ponownej prośby o dowód: " : "Nie udało się wysłać prośby o dowód: ") + err.message);
+        const errCode = [err.code, err.status && "HTTP " + err.status].filter(Boolean).join(", ");
+        alert((again ? "Nie udało się wysłać ponownej prośby o dowód: " : "Nie udało się wysłać prośby o dowód: ") + err.message + (errCode ? `\n\nKod błędu: ${errCode}` : ""));
     }
 }
 
@@ -8571,7 +8629,14 @@ document.getElementById("complaintForm").addEventListener("submit", async e => {
     await logAction(nick || discordId || "Kierowca", "REPORT", fiaId, `Złożono nowe zgłoszenie incydentu przeciwko ${accusedNick || accusedDiscordId || "nieznanemu kierowcy"} (${category}, ${track} - ${split} - ${sessionType}).`, {
         items: [{ path: `incidents/${fiaId}`, data: cloneForRestore(newReport) }]
     });
-    alert(langData[currentLang].alertSent + " ID: " + fiaId);
+    // Prośbę o dowód wysyłamy PRZED oknem „zgłoszenie wysłane”: alert() zatrzymuje stronę, więc
+    // zamknięcie karty zamiast kliknięcia „OK” oznaczało brak wiadomości do oskarżonego.
+    const dmProblemText = await sendAutoAccusedEvidenceRequest(fiaId, nick || discordId || "Kierowca", 10000);
+    alert(langData[currentLang].alertSent + " ID: " + fiaId + (dmProblemText
+        ? (currentLang === 'pl'
+            ? `\n\nUwaga: zgłoszenie jest zapisane, ale oskarżony NIE dostał prywatnej wiadomości z prośbą o dowód. Daj znać stewardom.\nPowód: ${dmProblemText}`
+            : `\n\nNote: your report is saved, but the accused did NOT get the direct message asking for evidence. Please tell the stewards.\nReason: ${dmProblemText}`)
+        : ""));
     e.target.reset();
     clearReportDraft();
     updateDetailsCharCounter();
@@ -8591,7 +8656,6 @@ document.getElementById("complaintForm").addEventListener("submit", async e => {
     };
 
     postWebhook(NEW_REPORT_WEBHOOK, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: STEWARD_PING, embeds: [embed] }) }).catch(()=>{});
-    requestAccusedEvidenceDm(fiaId).catch(err => console.warn("Prośba o dowód oskarżonego (Discord):", err && err.message));
     } catch (err) {
         console.error("Błąd wysyłania zgłoszenia:", err);
         alert(friendlyWriteError(err, currentLang === 'pl' ? "Nie udało się wysłać zgłoszenia" : "Could not submit the report"));
