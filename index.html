@@ -24740,6 +24740,9 @@ wrapAfter("renderAdminChatBox", () => render(false));
      „Przypisz zaznaczone…” w pasku masowych akcji. Dawne „Przejmij” zostało usunięte. Zapis idzie tą samą ścieżką,
      co dotychczasowe „Przejmij” (incidents/<ID>/assignedTo), z wpisem w Dzienniku Akcji
      i możliwością cofnięcia. Przypisany steward dostaje powiadomienie w dzwonku.
+     BLOKADA: sprawa przypisana (przed werdyktem: „Oczekuje”, „Przyjęte”) jest zablokowana dla wszystkich
+     poza przypisanym stewardem — zwykły steward dostaje komunikat, Główny Steward/ROOT może ją obejść po
+     potwierdzeniu. Wzorzec jak przy blokadzie „werdykt czeka na akceptację” (Rozbudowa 132).
      Cały blok można usunąć bez wpływu na resztę strony.
      ============================================================ -->
 <style id="f136Style">
@@ -24760,6 +24763,8 @@ wrapAfter("renderAdminChatBox", () => render(false));
 .f136-modal footer button { font: inherit; font-size: 11px; color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: 4px; padding: 6px 12px; cursor: pointer; }
 .f136-modal footer button:hover { background: rgba(255,255,255,.10); }
 .f136-modal footer .warn { color: var(--red-text, #f87171); }
+.f136-locked-btn { opacity: .4 !important; cursor: not-allowed !important; filter: grayscale(.5); }
+#f136VerdictInfo { display: none; padding: 8px 12px; margin-bottom: 10px; border: 1px solid var(--amber-text, #fbbf24); border-radius: 4px; color: var(--amber-text, #fbbf24); font-size: 12px; line-height: 1.5; }
 .f136-empty { font-size: 12px; color: var(--text-dim); padding: 10px 0; }
 </style>
 <script>
@@ -24818,7 +24823,7 @@ wrapAfter("renderAdminChatBox", () => render(false));
             '<header><h3>👤 ' + (single ? 'Przypisz sprawę ' + esc(single.id) : 'Przypisz ' + cases.length + ' zaznaczonych spraw') + '</h3>' +
             '<div class="sub">' + (single
                 ? 'Oskarżony: ' + esc(single.accusedNick || '—') + ' · ' + esc(single.track || '') + (single.split ? ' (' + esc(single.split) + ')' : '') + '<br>' + (cur ? 'Obecnie rozpatruje: <b>' + esc(cur.nick) + '</b>' : 'Sprawa nie jest jeszcze przypisana.')
-                : 'Sprawy przypisane komuś innemu zostaną przepisane. Pominę te, w których wybrany steward jest stroną (konflikt interesów).') + '</div></header>' +
+                : 'Sprawy przypisane komuś innemu zostaną przepisane. Jeśli wybrany steward jest stroną którejś sprawy (konflikt interesów), zapytam o potwierdzenie.') + '</div></header>' +
             (stewards.length > 7 ? '<input class="f136-q" id="f136Q" type="text" placeholder="Szukaj stewarda…" autocomplete="off">' : '') +
             '<div class="f136-list" id="f136List"></div>' +
             '<footer><button type="button" data-f136="cancel">Anuluj</button>' + (cases.some(r => r.assignedTo) ? '<button type="button" class="warn" data-f136="clear">Zdejmij przypisanie</button>' : '') + '</footer></div>';
@@ -24832,9 +24837,8 @@ wrapAfter("renderAdminChatBox", () => render(false));
             box.innerHTML = rows.length ? rows.map(({ s, i }) => {
                 const conflicts = cases.filter(r => isParty(r, s.id)).length;
                 const isCur = single && cur && String(cur.id) === s.id;
-                const dis = isCur || (single && conflicts) || conflicts === cases.length;
-                const tag = isCur ? 'obecnie' : (conflicts ? (single ? 'strona sprawy' : 'konflikt: ' + conflicts) : '');
-                return '<button type="button" class="f136-item" data-f136="pick" data-i="' + i + '"' + (dis ? ' disabled' : '') + '><b>' + esc(s.nick) + '</b><small>' + esc(s.role) + ' · otwarte: ' + s.open + '</small>' + (tag ? '<span class="tag">' + esc(tag) + '</span>' : '') + '</button>';
+                const tag = isCur ? 'obecnie' : (conflicts ? (single ? '⚠ strona sprawy' : '⚠ konflikt: ' + conflicts) : '');
+                return '<button type="button" class="f136-item" data-f136="pick" data-i="' + i + '"><b>' + esc(s.nick) + '</b><small>' + esc(s.role) + ' · otwarte: ' + s.open + '</small>' + (tag ? '<span class="tag">' + esc(tag) + '</span>' : '') + '</button>';
             }).join('') : '<div class="f136-empty">Brak wyników.</div>';
         };
         render();
@@ -24844,22 +24848,39 @@ wrapAfter("renderAdminChatBox", () => render(false));
             if (e.target === modal) return closeModal();
             const b = e.target.closest && e.target.closest('[data-f136]'); if (!b) return;
             if (b.dataset.f136 === 'cancel') return closeModal();
-            if (b.dataset.f136 === 'clear') return run(cases, null);
-            if (b.dataset.f136 === 'pick') return run(cases, stewards[Number(b.dataset.i)]);
+            const target = b.dataset.f136 === 'clear' ? null : stewards[Number(b.dataset.i)];
+            if (b.dataset.f136 !== 'clear' && b.dataset.f136 !== 'pick') return;
+            try { await run(cases, target); }
+            catch (err) { console.error('[136]', err); alert('Przypisanie nie powiodło się: ' + (err && err.message ? err.message : err)); }
         });
     }
 
     /* ---------- zapis ---------- */
+    const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error('baza nie odpowiedziała w ' + Math.round(ms / 1000) + ' s — sprawdź połączenie (zapis może jeszcze zostać wykonany po jego powrocie)')), ms))]);
+    const partyRole = (r, sid) => String(r.discordId) === sid ? 'zgłaszającym' : 'oskarżonym';
+
     async function run(cases, steward) {
-        if (!canAssign()) return;
+        if (!canAssign()) return alert('Ręczne przypisywanie spraw jest dostępne dla Głównych Stewardów i ROOT.');
         const me = loggedInSteward.nick;
+
+        // Konflikt interesów: tak jak przy dotychczasowym „Przejmij” — Główny Steward/ROOT może to zrobić świadomie, po potwierdzeniu.
+        let withConflict = true;
+        const conf = steward ? cases.filter(r => isParty(r, steward.id)) : [];
+        if (conf.length) {
+            if (cases.length === 1) {
+                if (!confirm('Konflikt interesów: ' + steward.nick + ' jest ' + partyRole(conf[0], steward.id) + ' w sprawie ' + conf[0].id + '.\n\nPrzypisać mimo to?')) return;
+            } else {
+                withConflict = confirm('Konflikt interesów: ' + steward.nick + ' jest stroną w ' + conf.length + ' z zaznaczonych spraw (' + conf.map(r => r.id).join(', ') + ').\n\nOK — przypisz także te sprawy.\nAnuluj — pomiń je i przypisz resztę.');
+            }
+        }
+
         const upd = {}, restore = [], done = [];
-        let skippedConflict = 0, skippedSame = 0, reassigned = 0;
+        let skippedConflict = 0, skippedSame = 0, reassigned = 0, forced = 0;
         const ts = Date.now();
         cases.forEach(r => {
             const prev = r.assignedTo || null;
             if (steward) {
-                if (isParty(r, steward.id)) { skippedConflict++; return; }
+                if (isParty(r, steward.id)) { if (!withConflict) { skippedConflict++; return; } forced++; }
                 if (prev && String(prev.id) === steward.id) { skippedSame++; return; }
                 if (prev) reassigned++;
             } else if (!prev) return;
@@ -24868,34 +24889,38 @@ wrapAfter("renderAdminChatBox", () => render(false));
             restore.push({ path: 'incidents/' + r.id + '/assignedTo', data: prev });
             done.push({ id: r.id, prev });
         });
-        if (!done.length) { closeModal(); return alert(steward ? 'Nic do zrobienia: wybrany steward już ma te sprawy' + (skippedConflict ? ' albo jest ich stroną.' : '.') : 'Zaznaczone sprawy nie mają przypisania.'); }
+        if (!done.length) { closeModal(); return alert(steward ? 'Nic do zrobienia: ' + steward.nick + ' już ma ' + (cases.length === 1 ? 'tę sprawę' : 'te sprawy') + (skippedConflict ? ' albo pominięto je z powodu konfliktu interesów.' : '.') : 'Zaznaczone sprawy nie mają przypisania.'); }
         if (steward && reassigned && !confirm('Przepisać ' + reassigned + ' ' + (reassigned === 1 ? 'sprawę' : 'spraw') + ' z innego stewarda na: ' + steward.nick + '?')) return;
 
+        if (typeof showToast === 'function') showToast('👤 Zapisuję…', done.length === 1 ? done[0].id : done.length + ' spraw');
         const write = () => (done.length === 1 ? database.ref(Object.keys(upd)[0]).set(upd[Object.keys(upd)[0]]) : database.ref().update(upd));
         try {
-            try { await write(); }
+            try { await withTimeout(write(), 15000); }
             catch (err) {
                 // Reguły bazy mogły odrzucić dodatkowe pole „by” — ponawiamy raz bez niego.
                 if (steward && !noBy && /PERMISSION_DENIED/i.test(String(err && (err.code || err.message)))) {
                     noBy = true;
                     Object.keys(upd).forEach(p => { if (upd[p]) delete upd[p].by; });
-                    await write();
+                    await withTimeout(write(), 15000);
                 } else throw err;
             }
         } catch (err) {
             return alert(typeof friendlyWriteError === 'function' ? friendlyWriteError(err, 'Nie udało się zapisać przypisania') : 'Nie udało się zapisać przypisania: ' + (err && err.message));
         }
+
+        // Najpierw to, co widzi użytkownik; dziennik zapisujemy na końcu (jego ewentualna awaria nie może zasłonić efektu).
         closeModal();
         const label = steward ? 'Przypisano sprawę stewardowi ' + steward.nick : 'Zdjęto przypisanie ze sprawy';
-        if (typeof logAction === 'function') {
-            if (done.length === 1) await logAction(me, 'VERDICT', done[0].id, label + (done[0].prev ? ' (wcześniej: ' + done[0].prev.nick + ')' : '') + '.', { items: restore });
-            else await logAction(me, 'VERDICT', 'MASOWE', (steward ? 'Masowo przypisano stewardowi ' + steward.nick : 'Masowo zdjęto przypisanie z') + ' ' + done.length + ' spraw: ' + done.map(d => d.id).join(', '), { items: restore });
-        }
-        const extra = (skippedConflict ? ' Pominięto (konflikt interesów): ' + skippedConflict + '.' : '') + (skippedSame ? ' Bez zmian: ' + skippedSame + '.' : '');
-        if (typeof showToast === 'function') showToast(steward ? '👤 Przypisano: ' + steward.nick : '👤 Zdjęto przypisanie', (done.length === 1 ? done[0].id : done.length + ' spraw') + extra);
+        const extra = (forced ? ' Mimo konfliktu interesów: ' + forced + '.' : '') + (skippedConflict ? ' Pominięto (konflikt interesów): ' + skippedConflict + '.' : '') + (skippedSame ? ' Bez zmian: ' + skippedSame + '.' : '');
+        if (typeof showToast === 'function') showToast(steward ? '✅ Przypisano: ' + steward.nick : '✅ Zdjęto przypisanie', (done.length === 1 ? done[0].id : done.length + ' spraw') + extra);
         document.querySelectorAll('.admin-row-cb:checked').forEach(c => { c.checked = false; });
         if (typeof updateBulkActionsBar === 'function') updateBulkActionsBar();
         if (typeof renderAdmin === 'function') renderAdmin();
+        if (typeof logAction === 'function') {
+            const note = forced ? ' [mimo konfliktu interesów]' : '';
+            if (done.length === 1) await logAction(me, 'VERDICT', done[0].id, label + (done[0].prev ? ' (wcześniej: ' + done[0].prev.nick + ')' : '') + note + '.', { items: restore });
+            else await logAction(me, 'VERDICT', 'MASOWE', (steward ? 'Masowo przypisano stewardowi ' + steward.nick : 'Masowo zdjęto przypisanie z') + ' ' + done.length + ' spraw: ' + done.map(d => d.id).join(', ') + note, { items: restore });
+        }
     }
 
     /* ---------- przyciski w tabeli i w pasku masowym ---------- */
@@ -24947,7 +24972,117 @@ wrapAfter("renderAdminChatBox", () => render(false));
         lsSet(key, next); // pierwsze uruchomienie tylko zapamiętuje stan — bez zalewu powiadomień o starych przypisaniach
     }
 
-    hook('renderAdmin', () => { decorate(); notifyAssignee(); });
+
+    /* =====================================================================
+       BLOKADA PRZYPISANEJ SPRAWY
+       ===================================================================== */
+    // Blokada dotyczy etapu przed werdyktem. Apelacje (status „W apelacji”) mają własnego prowadzącego i nie są tu ruszane.
+    const LOCK_STATUSES = ['Oczekuje', 'Przyjęte'];
+    const isRoot = () => typeof isRootSteward === 'function' && isRootSteward();
+    const findCase = id => { id = String(id == null ? '' : id).trim(); return id ? (incidents().find(r => r.id === id) || incidents().find(r => r.fiaId === id) || null) : null; };
+    // Sprawy spośród podanych ID, które są przypisane do KOGOŚ INNEGO niż zalogowany steward.
+    function lockedAgainstMe(ids) {
+        if (!isStaff()) return [];
+        const seen = new Set(), out = [];
+        (ids || []).forEach(id => {
+            const r = findCase(id);
+            if (r && !seen.has(r.id) && r.assignedTo && LOCK_STATUSES.includes(r.status) && String(r.assignedTo.id) !== myKey()) { seen.add(r.id); out.push(r); }
+        });
+        return out;
+    }
+    const whoHas = r => (r.assignedTo && r.assignedTo.nick) || '?';
+    function blockText(list, what) {
+        if (list.length === 1) return '🔒 Nie można wykonać akcji „' + what + '” — sprawa ' + list[0].id + ' jest przypisana do: ' + whoHas(list[0]) + '.\n\nTylko przypisany steward (albo Główny Steward/ROOT) może ją rozpatrywać. Poproś o przepisanie sprawy lub o zdjęcie przypisania.';
+        return '🔒 Nie można wykonać akcji „' + what + '” — ' + list.length + ' spraw jest przypisanych do innych stewardów: ' + list.slice(0, 8).map(r => r.id + ' (' + whoHas(r) + ')').join(', ') + (list.length > 8 ? ' i ' + (list.length - 8) + ' kolejnych' : '') + '.\n\nOdznacz je i spróbuj ponownie.';
+    }
+    function overrideText(list, what) {
+        if (list.length === 1) return 'Sprawa ' + list[0].id + ' jest przypisana do: ' + whoHas(list[0]) + '.\n\nWykonać akcję „' + what + '” mimo to?';
+        return list.length + ' spraw jest przypisanych do innych stewardów: ' + list.slice(0, 8).map(r => r.id + ' (' + whoHas(r) + ')').join(', ') + (list.length > 8 ? ' i ' + (list.length - 8) + ' kolejnych' : '') + '.\n\nWykonać akcję „' + what + '” mimo to?';
+    }
+    const loggedAt = new Map();
+    function logLock(list, what, text) {
+        try {
+            if (typeof logAction !== 'function' || !loggedAt) return;
+            list.forEach(r => {
+                const k = r.id + '|' + what + '|' + text, now = Date.now();
+                if (now - (loggedAt.get(k) || 0) < 10000) return;
+                loggedAt.set(k, now);
+                Promise.resolve(logAction(loggedInSteward.nick, 'VERDICT', r.id, text.replace('{what}', what).replace('{who}', whoHas(r)))).catch(e => console.warn('[136] log:', e));
+            });
+        } catch (e) { console.warn('[136] logLock:', e); }
+    }
+    // true = akcję trzeba zatrzymać
+    function mustStop(list, what) {
+        if (!list.length) return false;
+        if (!isRoot()) {
+            alert(blockText(list, what));
+            logLock(list, what, '🔒 Zablokowano próbę: {what} — sprawa jest przypisana do: {who}.');
+            return true;
+        }
+        if (!confirm(overrideText(list, what))) return true;
+        logLock(list, what, '⚠️ Wykonano „{what}” mimo przypisania sprawy do: {who} (decyzja Głównego Stewarda/ROOT).');
+        return false;
+    }
+    function guardBefore(name, what, idsOf) {
+        const orig = window[name];
+        if (typeof orig !== 'function') { console.warn('[136] brak funkcji', name); return; }
+        window[name] = function () {
+            let list = [];
+            try { list = lockedAgainstMe(idsOf.apply(this, arguments)); } catch (e) { console.warn('[136] guard ' + name, e); }
+            if (mustStop(list, what)) return Promise.resolve();
+            return orig.apply(this, arguments);
+        };
+    }
+    const checkedIds = () => Array.from(document.querySelectorAll('.admin-row-cb:checked')).map(cb => cb.getAttribute('data-id'));
+    guardBefore('updateStatus', 'zmiana statusu zgłoszenia', id => [id]);
+    guardBefore('transferToVerdictPanel', 'przejście do werdyktu', id => [id]);
+    guardBefore('deleteReport', 'usunięcie zgłoszenia', id => [id]);
+    guardBefore('editIncidentId', 'zmiana ID zgłoszenia', id => [id]);
+    guardBefore('saveEditedReport', 'edycja zgłoszenia', () => [typeof currentlyEditedReportId !== 'undefined' ? currentlyEditedReportId : null]);
+    guardBefore('bulkStatusUpdate', 'zmiana statusu zaznaczonych zgłoszeń', checkedIds);
+    guardBefore('bulkDelete', 'usunięcie zaznaczonych zgłoszeń', checkedIds);
+    guardBefore('adminDeleteSingleReport', 'usunięcie zgłoszenia', id => [id]);
+    guardBefore('adminDeleteAllHistory', 'usunięcie historii użytkownika', discordId => incidents().filter(r => r.discordId === discordId || r.accusedDiscordId === discordId).map(r => r.id));
+
+    // Wysłanie werdyktu: wpinamy się w istniejącą osłonę (publishVerdict woła ją przed wysłaniem).
+    if (window.fiaVerdictApproval && typeof window.fiaVerdictApproval.guard === 'function') {
+        const baseGuard = window.fiaVerdictApproval.guard;
+        window.fiaVerdictApproval.guard = function (caseId) {
+            if (baseGuard.apply(this, arguments)) return true;   // blokada „czeka na akceptację” ma pierwszeństwo
+            return mustStop(lockedAgainstMe([caseId]), 'wysłanie werdyktu');
+        };
+    } else console.warn('[136] brak fiaVerdictApproval.guard — werdykt nie jest chroniony blokadą przypisania');
+
+    // Wygląd: szare przyciski (zwykły steward), znacznik 🔒 przy przypisanym stewardzie, informacja w panelu werdyktu.
+    function lockRows() {
+        if (!isStaff()) return;
+        const root = isRoot();
+        document.querySelectorAll('#adminTableBody .admin-row-cb').forEach(cb => {
+            const tr = cb.closest('tr'), r = findCase(cb.dataset.id);
+            if (!tr || !r || !r.assignedTo || !LOCK_STATUSES.includes(r.status)) return;
+            const locked = String(r.assignedTo.id) !== myKey(), cell = tr.lastElementChild;
+            if (!cell || cell.dataset.f136lock === '1') return;
+            cell.dataset.f136lock = '1';
+            const title = locked ? 'Sprawa zablokowana — rozpatruje: ' + whoHas(r) + '. Tylko przypisany steward (albo Główny Steward/ROOT) może ją rozpatrywać.' : 'Sprawa przypisana do Ciebie.';
+            const chip = cell.querySelector('.chip-assign, .chip-mine');
+            if (chip) { chip.textContent = (locked ? '🔒 ' : '👤 ') + whoHas(r); chip.title = title; }
+            else { const box = cell.querySelector('.action-btns'); const html = '<div><span class="case-chip ' + (locked ? 'chip-assign' : 'chip-mine') + '" title="' + esc(title) + '">' + (locked ? '🔒 ' : '👤 ') + esc(whoHas(r)) + '</span></div>'; if (box) box.insertAdjacentHTML('beforebegin', html); else cell.insertAdjacentHTML('beforeend', html); }
+            if (locked && !root) cell.querySelectorAll('.action-btns button').forEach(btn => { if (btn.classList.contains('f136-assign-btn')) return; btn.disabled = true; btn.classList.add('f136-locked-btn'); btn.title = '🔒 Sprawa ' + r.id + ' jest przypisana do: ' + whoHas(r) + ' — akcja zablokowana'; });
+        });
+    }
+    const rform = $('responseForm');
+    if (rform) rform.insertAdjacentHTML('beforebegin', '<div id="f136VerdictInfo"></div>');
+    function renderVerdictInfo() {
+        const box = $('f136VerdictInfo'); if (!box) return;
+        const inc = isStaff() && typeof verdictCaseFromForm === 'function' ? verdictCaseFromForm() : null;
+        const lk = inc ? lockedAgainstMe([inc.id]) : [];
+        if (!lk.length) { box.style.display = 'none'; return; }
+        box.innerHTML = '🔒 Sprawa <b>' + esc(lk[0].id) + '</b> jest przypisana do: <b>' + esc(whoHas(lk[0])) + '</b>. ' + (isRoot() ? 'Jako Główny Steward/ROOT możesz wydać werdykt po dodatkowym potwierdzeniu.' : 'Werdykt może wydać tylko ten steward (albo Główny Steward/ROOT).');
+        box.style.display = 'block';
+    }
+    if ($('caseId')) $('caseId').addEventListener('input', renderVerdictInfo);
+
+    hook('renderAdmin', () => { decorate(); lockRows(); renderVerdictInfo(); notifyAssignee(); });
 })();
 </script>
 
