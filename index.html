@@ -25674,7 +25674,7 @@ wrapAfter("renderAdminChatBox", () => render(false));
     window.fiaAssignDm = async function (opts) {
         const st = opts && opts.steward;
         if (!st || !/^\d{15,21}$/.test(String(st.id))) return;                       // PV tylko na prawdziwe Discord ID
-        if (typeof loggedInSteward === 'undefined' || !loggedInSteward || String(loggedInSteward.id) === String(st.id)) return;   // sobie nie wysyłamy
+        if (typeof loggedInSteward === 'undefined' || !loggedInSteward) return;   // PV dostaje też ten, kto przypisał sobie sam
         if (typeof GUARD_WORKER_URL === 'undefined') return;
         const nick = st.nick || String(st.id);
         const kind = opts.kind === 'appeal' ? 'appeal' : 'incident';
