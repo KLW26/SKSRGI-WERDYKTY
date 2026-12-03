@@ -3932,7 +3932,6 @@
         <div class="btns">
           <button class="btn-success" onclick="bulkStatusUpdate('Przyjęte')">Masowo Przyjmij</button>
           <button class="btn-danger" onclick="bulkStatusUpdate('Odrzucone')">Masowo Odrzuć</button>
-          <button style="background:#0f766e;" onclick="bulkClaim()">Przejmij zaznaczone</button>
           <button id="bulkDeleteBtn" style="background: #64748b;" onclick="bulkDelete()">Masowo Usuń</button>
         </div>
       </div>
@@ -9477,7 +9476,7 @@ function renderAdmin() {
                 const mineA = r.assignedTo && r.assignedTo.id === loggedInSteward.id;
                 incActionsHtml += mineA
                     ? `<button style="background:#374151;" onclick="claimCase('${jsAttr(r.id)}', true)">Zwolnij</button>`
-                    : `<button style="background:#0f766e;" onclick="claimCase('${jsAttr(r.id)}')">Przejmij</button>`;
+                    : "";
             }
             if (!incActionsHtml) incActionsHtml = `<span style="font-size:10px; color:var(--text-dim); text-align:center;">Brak uprawnień</span>`;
 
@@ -24737,8 +24736,8 @@ wrapAfter("renderAdminChatBox", () => render(false));
 </script>
 <!-- ============================================================
      ROZBUDOWA 136 — ręczne przypisywanie spraw do wybranego sędziego (stewarda)
-     Dla Głównych Stewardów i ROOT: przycisk „👤 Przypisz…” w wierszu sprawy oraz
-     „👤 Przypisz zaznaczone…” w pasku masowych akcji. Zapis idzie tą samą ścieżką,
+     Dla Głównych Stewardów i ROOT: przycisk „Przypisz…” w wierszu sprawy oraz
+     „Przypisz zaznaczone…” w pasku masowych akcji. Dawne „Przejmij” zostało usunięte. Zapis idzie tą samą ścieżką,
      co dotychczasowe „Przejmij” (incidents/<ID>/assignedTo), z wpisem w Dzienniku Akcji
      i możliwością cofnięcia. Przypisany steward dostaje powiadomienie w dzwonku.
      Cały blok można usunąć bez wpływu na resztę strony.
@@ -24761,7 +24760,6 @@ wrapAfter("renderAdminChatBox", () => render(false));
 .f136-modal footer button { font: inherit; font-size: 11px; color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: 4px; padding: 6px 12px; cursor: pointer; }
 .f136-modal footer button:hover { background: rgba(255,255,255,.10); }
 .f136-modal footer .warn { color: var(--red-text, #f87171); }
-.f136-assign-btn { margin-top: 4px; background: #1d4ed8; color: #fff; border: 0; cursor: pointer; }
 .f136-empty { font-size: 12px; color: var(--text-dim); padding: 10px 0; }
 </style>
 <script>
@@ -24909,13 +24907,13 @@ wrapAfter("renderAdminChatBox", () => render(false));
             tr.querySelectorAll('.f136-assign-btn').forEach(n => n.remove());
             const r = incidents().find(x => x.id === cb.dataset.id);
             if (!can || !assignable(r)) return;
-            const cell = tr.lastElementChild;
-            if (cell) cell.insertAdjacentHTML('beforeend', '<button type="button" class="f136-assign-btn" data-f136="row" data-case="' + esc(r.id) + '" title="Przypisz tę sprawę wybranemu stewardowi">👤 Przypisz…</button>');
+            const cell = tr.lastElementChild, box = cell && (cell.querySelector('.action-btns') || cell);
+            if (box) box.insertAdjacentHTML('beforeend', '<button type="button" class="f136-assign-btn" style="background:#0f766e;" data-f136="row" data-case="' + esc(r.id) + '" title="Przypisz tę sprawę wybranemu stewardowi">Przypisz…</button>');
         });
         const btns = document.querySelector('#bulkBar .btns');
         if (btns) {
             let b = $('f136BulkAssign');
-            if (!b) { btns.insertAdjacentHTML('beforeend', '<button type="button" id="f136BulkAssign" data-f136="bulk" style="background:#1d4ed8;">👤 Przypisz zaznaczone…</button>'); b = $('f136BulkAssign'); }
+            if (!b) { btns.insertAdjacentHTML('beforeend', '<button type="button" id="f136BulkAssign" data-f136="bulk" style="background:#0f766e;">Przypisz zaznaczone…</button>'); b = $('f136BulkAssign'); }
             b.style.display = can ? '' : 'none';
         }
     }
