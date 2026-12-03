@@ -25641,7 +25641,7 @@ wrapAfter("renderAdminChatBox", () => render(false));
      Po zapisaniu przypisania zgłoszenia / apelacji (Rozbudowa 136 i 138) strona prosi Workera „fia-guard”
      (POST /assign/dm) o prywatną wiadomość od bota ligi do przypisanego stewarda. Treść PV buduje Worker
      z danych w bazie, a przed wysłaniem sprawdza, że to przypisanie naprawdę istnieje — strona nie podaje
-     tekstu. Zdjęcie przypisania i przypisanie samemu sobie PV nie wysyła; masowe przypisanie to jedno PV.
+     tekstu. Zdjęcie przypisania PV nie wysyła; przypisanie samemu sobie wysyła; masowe przypisanie to jedno PV.
      Powiadomienie w dzwonku na stronie działa jak dotąd, niezależnie od PV.
      Wymaga wersji Workera „fia-guard” z endpointem /assign/dm (patrz fia-guard-assign-dm.js).
      Cały blok można usunąć bez wpływu na resztę strony (bez niego po prostu nie ma PV).
@@ -25709,6 +25709,120 @@ wrapAfter("renderAdminChatBox", () => render(false));
         if (data && data.skipped) return toast('ℹ️ PV pominięte', nick + ' · ' + (data.skipped === 'duplicate' ? 'to samo PV poszło przed chwilą' : String(data.skipped)));
         toast('⚠️ PV nie dotarło', nick + ' ' + (FAIL_TEXT[data && data.failed] || 'nie odebrał wiadomości') + '. Zobaczy tylko powiadomienie na stronie.');
     };
+})();
+</script>
+
+<!-- ============================================================
+     ROZBUDOWA 140 — link z PV otwiera zgłoszenie / apelację w panelu stewarda
+     Przycisk „Otwórz zgłoszenie” / „Otwórz apelację” w PV od bota (Rozbudowa 139) prowadzi na stronę z parametrem
+     ?zgloszenie=<ID sprawy> albo ?apelacja=<ID apelacji>. Po zalogowaniu strona otwiera panel stewarda,
+     zdejmuje filtry, które mogłyby ukryć wiersz, przewija do niego i go podświetla.
+     Parametr jest zapamiętany na czas logowania przez Discord (sessionStorage), a z adresu znika od razu.
+     Link do czatu (?czat=…) działa jak dotąd, osobno. Cały blok można usunąć bez wpływu na resztę strony.
+     ============================================================ -->
+<style>
+    .f140-hl { outline: 2px solid #14b8a6 !important; outline-offset: -2px; animation: f140pulse 1.4s ease-in-out 4; }
+    .f140-hl td { background-color: rgba(20,184,166,.10); }
+    @keyframes f140pulse { 0%, 100% { box-shadow: inset 0 0 0 0 rgba(20,184,166,0); } 50% { box-shadow: inset 0 0 0 999px rgba(20,184,166,.22); } }
+</style>
+<script>
+/* === ROZBUDOWA 140 === */
+(function () {
+    'use strict';
+    const KEY = 'fia140_open', MAX_AGE = 30 * 60 * 1000, GIVE_UP_MS = 25000;
+    const $ = id => document.getElementById(id);
+
+    // 1. Parametr z linku -> sessionStorage (przetrwa logowanie Discordem w tej samej karcie), z adresu znika.
+    try {
+        const u = new URL(location.href);
+        const inc = (u.searchParams.get('zgloszenie') || '').trim(), app = (u.searchParams.get('apelacja') || '').trim();
+        if (inc || app) {
+            sessionStorage.setItem(KEY, JSON.stringify({ kind: app ? 'appeal' : 'incident', id: (app || inc).slice(0, 120), at: Date.now() }));
+            u.searchParams.delete('zgloszenie'); u.searchParams.delete('apelacja');
+            history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+        }
+    } catch (e) { /* bez zapamiętania — link otworzy zwykłą stronę */ }
+
+    function pending() {
+        try {
+            const p = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+            if (p && p.id && Date.now() - (Number(p.at) || 0) < MAX_AGE) return p;
+            sessionStorage.removeItem(KEY);
+        } catch (e) { /* ignoruj */ }
+        return null;
+    }
+    const clear = () => { try { sessionStorage.removeItem(KEY); } catch (e) { /* ignoruj */ } };
+    const toast = (t, b) => { if (typeof showToast === 'function') showToast(t, b); };
+    const gated = () => document.documentElement.classList.contains('rz-gated');
+
+    const findIncident = id => (typeof globalIncidents !== 'undefined' && globalIncidents || []).find(r => r && (String(r.id) === id || String(r.fiaId) === id));
+    const findAppeal = id => (typeof globalAppeals !== 'undefined' && globalAppeals || []).find(a => a && (String(a.appealId) === id || String(a.id) === id));
+
+    function resetFilters() {
+        ['adminFilterStatus', 'adminFilterTrack', 'adminFilterCategory', 'adminFilterAssign', 'adminFilterAge'].forEach(i => { const el = $(i); if (el) el.selectedIndex = 0; });
+        ['adminDateFrom', 'adminDateTo'].forEach(i => { const el = $(i); if (el) el.value = ''; });
+        if (typeof setAdminSplitTab === 'function') setAdminSplitTab('ALL');
+    }
+
+    function rowOf(p, rec) {
+        if (p.kind === 'appeal') {
+            return [...document.querySelectorAll('#adminAppealsTableBody tr')].find(tr => { const s = tr.querySelector('td strong'); return s && s.textContent.trim() === String(rec.appealId); });
+        }
+        const cb = [...document.querySelectorAll('#adminTableBody .admin-row-cb')].find(x => x.dataset.id === String(rec.id));
+        return cb && cb.closest('tr');
+    }
+
+    function open(p, rec) {
+        if (typeof showSection === 'function') showSection('adminSection');
+        const wrap = $(p.kind === 'appeal' ? 'appealsListWrap' : 'incidentsListWrap');
+        if (wrap) wrap.classList.remove('is-collapsed');   // tylko na ten raz — zapamiętany stan zwinięcia się nie zmienia
+        let label;
+        if (p.kind === 'incident') {
+            resetFilters();
+            const search = $('adminSearch');
+            label = String(rec.fiaId || rec.id);
+            if (search) search.value = label;
+        } else {
+            label = String(rec.appealId);
+        }
+        if (typeof renderAdmin === 'function') renderAdmin();
+        setTimeout(() => {
+            const tr = rowOf(p, rec);
+            if (!tr) return;
+            tr.classList.add('f140-hl');
+            setTimeout(() => tr.classList.remove('f140-hl'), 7000);
+            try { tr.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { tr.scrollIntoView(); }
+        }, 150);
+        toast(p.kind === 'appeal' ? '⚖️ Apelacja ' + label : '📁 Zgłoszenie ' + label,
+            p.kind === 'appeal' ? 'Otwarto z linku w PV.' : 'Otwarto z linku w PV. Pole „Szukaj” ustawione na to zgłoszenie — wyczyść je, by zobaczyć wszystkie.');
+    }
+
+    function tick() {
+        const p = pending();
+        if (!p) return true;
+        if (gated()) return false;                                       // jeszcze ekran logowania
+        if (typeof isAdminAuthenticated === 'undefined' || !isAdminAuthenticated) return false;
+        const rec = p.kind === 'appeal' ? findAppeal(p.id) : findIncident(p.id);
+        if (!rec) return false;                                          // dane jeszcze się wczytują
+        clear();
+        open(p, rec);
+        return true;
+    }
+
+    if (pending()) {
+        let readySince = 0;
+        const timer = setInterval(() => {
+            if (tick()) { clearInterval(timer); return; }
+            const staff = typeof isAdminAuthenticated !== 'undefined' && isAdminAuthenticated;
+            if (gated() || !staff) { readySince = 0; if (Date.now() - ((pending() || {}).at || 0) > MAX_AGE) { clearInterval(timer); clear(); } return; }
+            if (!readySince) readySince = Date.now();
+            if (Date.now() - readySince > GIVE_UP_MS) {                  // steward zalogowany, a sprawy nie ma na liście
+                clearInterval(timer);
+                const p = pending(); clear();
+                if (p) toast('⚠️ Nie znaleziono ' + (p.kind === 'appeal' ? 'apelacji ' : 'zgłoszenia ') + p.id, 'Mogła zostać usunięta albo nie masz do niej dostępu.');
+            }
+        }, 600);
+    }
 })();
 </script>
 
