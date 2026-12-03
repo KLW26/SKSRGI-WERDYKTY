@@ -25834,5 +25834,191 @@ wrapAfter("renderAdminChatBox", () => render(false));
 })();
 </script>
 
+<!-- ============================================================
+     ROZBUDOWA 141 — nowe zgłoszenia i apelacje pojawiają się stewardom dopiero po przypisaniu do sędziego
+     Otwarta sprawa, której nikt jeszcze nie przypisał, jest UKRYTA w panelu stewarda — widzą ją tylko osoby, które
+     mogą ją przypisać: Główny Steward / ROOT oraz stewardowie z uprawnieniem ASSIGN (zgłoszenia) / ASSIGN-APP (apelacje).
+     Gdy zostanie przypisana, pojawia się w panelu (dla wszystkich, ale zablokowana dla poza przypisanym — Rozbudowy 136 i 138).
+       • dotyczy zgłoszeń przed werdyktem (status Oczekuje / Przyjęte) i otwartych apelacji (Nowa) — także już istniejących,
+       • ukryte sprawy znikają z tabel, liczników i listy czatu stewarda; nad tabelami jest informacja, ile ich czeka,
+       • powiadomienia „Nowe zgłoszenie” / „Nowa apelacja” dostają tylko osoby z prawem przypisywania,
+       • akcje na ukrytej sprawie (także po ręcznym wpisaniu jej numeru, np. werdykt z panelu) są blokowane,
+       • kierowcy i ich widoki nie zmieniają się; to jest ukrycie po stronie strony (dane stewardów i tak są jawne dla personelu).
+     Wyłącznik awaryjny: w konsoli window.FIA_HIDE_UNASSIGNED = false (do odświeżenia). Cały blok można usunąć.
+     ============================================================ -->
+<style>
+    #f141Note { display: none; margin: 10px 0; padding: 9px 12px; border-radius: 8px; font-size: 12px; line-height: 1.5; background: rgba(250,204,21,.10); border: 1px solid rgba(250,204,21,.45); color: #fde68a; }
+    #f141VerdictInfo { display: none; margin: 8px 0; padding: 9px 12px; border-radius: 8px; font-size: 12px; line-height: 1.5; background: rgba(248,113,113,.10); border: 1px solid rgba(248,113,113,.5); color: #fecaca; }
+</style>
+<script>
+/* === ROZBUDOWA 141 === */
+(function () {
+    'use strict';
+
+    const $ = id => document.getElementById(id);
+    const esc = s => (typeof escapeHtml === 'function') ? escapeHtml(s == null ? '' : s) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const on = () => window.FIA_HIDE_UNASSIGNED !== false;
+    const isStaff = () => typeof isAdminAuthenticated !== 'undefined' && isAdminAuthenticated && typeof loggedInSteward !== 'undefined' && !!loggedInSteward;
+    const top = () => typeof isRootSteward === 'function' && isRootSteward();
+    const perm = k => !!(loggedInSteward && loggedInSteward.permissions && loggedInSteward.permissions[k] === true);
+    const seesAllIncidents = () => top() || perm('assign_cases');
+    const seesAllAppeals = () => top() || perm('assign_appeals');
+    const LOCK_STATUSES = ['Oczekuje', 'Przyjęte'];                 // etap przed werdyktem (jak w Rozbudowie 136)
+    const incs = () => (typeof globalIncidents !== 'undefined' ? globalIncidents : []);
+    const apps = () => (typeof globalAppeals !== 'undefined' ? globalAppeals : []);
+    const norm = s => String(s == null ? '' : s).trim().toLowerCase();
+    const akey = id => String(id == null ? '' : id).replace(/[.#$\[\]\/]/g, '_');          // jak w Rozbudowie 138
+    const findCase = id => { id = String(id == null ? '' : id).trim(); return id ? (incs().find(r => r.id === id) || incs().find(r => r.fiaId === id) || null) : null; };
+    const findAppeal = id => { const k = norm(id); return k ? (apps().find(a => norm(a.appealId) === k) || apps().find(a => norm(a.id) === k) || null) : null; };
+    const appealIdIn = raw => { const m = String(raw == null ? '' : raw).match(/APP-\d+/i); return m ? m[0] : null; };
+    const appealOpen = a => !a.status || a.status === 'Nowa';
+    function appealAssignee(a, caseList) {
+        const c = (caseList || incs()).find(r => r.id === a.caseId), m = c && c.appealAssignments;
+        return (m && typeof m === 'object' && m[akey(a.appealId)]) || null;
+    }
+
+    // „Ukryta” = otwarta, nieprzypisana i nie mam prawa jej przypisać.
+    const incidentHidden = r => on() && isStaff() && !seesAllIncidents() && !!r && LOCK_STATUSES.includes(r.status) && !r.assignedTo;
+    const appealHidden = (a, caseList) => on() && isStaff() && !seesAllAppeals() && !!a && appealOpen(a) && !appealAssignee(a, caseList);
+    window.fiaUnassignedHidden = { incident: incidentHidden, appeal: a => appealHidden(a) };
+
+    /* ---------- 1. ukrycie na listach (panel, liczniki, czat stewarda) ---------- */
+    function withVisible(name, after) {
+        const base = window[name];
+        if (typeof base !== 'function') { console.warn('[141] brak funkcji', name); return; }
+        window[name] = function () {
+            if (!on() || !isStaff()) { const out = base.apply(this, arguments); try { if (after) after(0, 0); } catch (e) { /* noop */ } return out; }
+            const gi = globalIncidents, ga = globalAppeals;
+            const vi = gi.filter(r => !incidentHidden(r)), va = ga.filter(a => !appealHidden(a, gi));
+            globalIncidents = vi; globalAppeals = va;
+            try { return base.apply(this, arguments); }
+            finally {
+                globalIncidents = gi; globalAppeals = ga;
+                try { if (after) after(gi.length - vi.length, ga.length - va.length); } catch (e) { console.warn('[141] ' + name + ':', e); }
+            }
+        };
+    }
+    function note(hi, ha) {
+        const wrap = $('incidentsListWrap');
+        if (!wrap || !wrap.parentNode) return;
+        let box = $('f141Note');
+        if (!box) { box = document.createElement('div'); box.id = 'f141Note'; wrap.parentNode.insertBefore(box, wrap); }
+        if (!hi && !ha) { box.style.display = 'none'; box.innerHTML = ''; return; }
+        const parts = [];
+        if (hi) parts.push('zgłoszeń: <b>' + hi + '</b>');
+        if (ha) parts.push('apelacji: <b>' + ha + '</b>');
+        box.innerHTML = '🔒 Nieprzypisane sprawy są ukryte (' + parts.join(', ') + '). Pojawią się tutaj, gdy zostaną przypisane do sędziego — przypisuje je Główny Steward, ROOT albo osoba z uprawnieniem ASSIGN / ASSIGN-APP.';
+        box.style.display = 'block';
+    }
+    withVisible('renderAdmin', note);
+    withVisible('updateChatCaseSelect');
+
+    /* ---------- 2. powiadomienia o nowych sprawach tylko dla osób z prawem przypisywania ---------- */
+    const basePush = window.pushAdminNotification;
+    if (typeof basePush === 'function') {
+        window.pushAdminNotification = function (type, title) {
+            try {
+                if (on() && isStaff()) {
+                    const t = String(title || '');
+                    if (type === 'incident' && t.indexOf('🆕 Nowe zgłoszenie') === 0 && !seesAllIncidents()) return;
+                    if (type === 'appeal' && t.indexOf('⚖️ Nowa apelacja') === 0 && !seesAllAppeals()) return;
+                }
+            } catch (e) { console.warn('[141] powiadomienie:', e); }
+            return basePush.apply(this, arguments);
+        };
+    }
+
+    /* ---------- 3. blokada akcji na ukrytej sprawie (także po ręcznym wpisaniu numeru) ---------- */
+    const loggedAt = new Map();
+    function logBlock(id, cat, what) {
+        try {
+            if (typeof logAction !== 'function') return;
+            const k = id + '|' + what, now = Date.now();
+            if (now - (loggedAt.get(k) || 0) < 10000) return;
+            loggedAt.set(k, now);
+            Promise.resolve(logAction(loggedInSteward.nick, cat, id, '🔒 Zablokowano próbę: ' + what + ' — sprawa ' + id + ' nie została jeszcze przypisana do sędziego.')).catch(e => console.warn('[141] log:', e));
+        } catch (e) { console.warn('[141] logBlock:', e); }
+    }
+    function stopIncidents(ids, what) {
+        if (!on() || !isStaff()) return false;
+        const seen = new Set(), list = [];
+        (ids || []).forEach(id => { const r = findCase(id); if (r && !seen.has(r.id) && incidentHidden(r)) { seen.add(r.id); list.push(r); } });
+        if (!list.length) return false;
+        alert('🔒 Nie możesz wykonać akcji „' + what + '” — ' + (list.length === 1 ? 'sprawa ' + list[0].id + ' nie została jeszcze przypisana do sędziego.' : list.length + ' spraw nie zostało jeszcze przypisanych do sędziów: ' + list.slice(0, 8).map(r => r.id).join(', ') + '.') +
+            '\n\nPoczekaj, aż osoba z prawem przypisywania (Główny Steward, ROOT albo steward z uprawnieniem ASSIGN) przypisze ją do sędziego.');
+        list.forEach(r => logBlock(r.id, 'VERDICT', what));
+        return true;
+    }
+    function stopAppeal(a, what) {
+        if (!a || !on() || !isStaff() || !appealHidden(a)) return false;
+        alert('🔒 Nie możesz wykonać akcji „' + what + '” — apelacja ' + a.appealId + ' nie została jeszcze przypisana do sędziego.\n\nPoczekaj, aż osoba z prawem przypisywania (Główny Steward, ROOT albo steward z uprawnieniem ASSIGN-APP) przypisze ją do sędziego.');
+        logBlock(a.appealId, 'APPEAL', what);
+        return true;
+    }
+    function guardIncidents(name, what, idsOf) {
+        const orig = window[name];
+        if (typeof orig !== 'function') { console.warn('[141] brak funkcji', name); return; }
+        window[name] = function () {
+            let stop = false;
+            try { stop = stopIncidents(idsOf.apply(this, arguments), what); } catch (e) { console.warn('[141] guard ' + name, e); }
+            if (stop) return Promise.resolve();
+            return orig.apply(this, arguments);
+        };
+    }
+    function guardAppeal(name, what, idOf) {
+        const orig = window[name];
+        if (typeof orig !== 'function') { console.warn('[141] brak funkcji', name); return; }
+        window[name] = function () {
+            let stop = false;
+            try { stop = stopAppeal(findAppeal(idOf.apply(this, arguments)), what); } catch (e) { console.warn('[141] guard ' + name, e); }
+            if (stop) return Promise.resolve();
+            return orig.apply(this, arguments);
+        };
+    }
+    const checkedIds = () => Array.from(document.querySelectorAll('.admin-row-cb:checked')).map(cb => cb.getAttribute('data-id'));
+    guardIncidents('updateStatus', 'zmiana statusu zgłoszenia', id => [id]);
+    guardIncidents('transferToVerdictPanel', 'przejście do werdyktu', id => [id]);
+    guardIncidents('deleteReport', 'usunięcie zgłoszenia', id => [id]);
+    guardIncidents('editIncidentId', 'zmiana ID zgłoszenia', id => [id]);
+    guardIncidents('saveEditedReport', 'edycja zgłoszenia', () => [typeof currentlyEditedReportId !== 'undefined' ? currentlyEditedReportId : null]);
+    guardIncidents('bulkStatusUpdate', 'zmiana statusu zaznaczonych zgłoszeń', checkedIds);
+    guardIncidents('bulkDelete', 'usunięcie zaznaczonych zgłoszeń', checkedIds);
+    guardIncidents('adminDeleteSingleReport', 'usunięcie zgłoszenia', id => [id]);
+    guardAppeal('acceptAppeal', 'przyjęcie apelacji', id => id);
+    guardAppeal('rejectAppeal', 'odrzucenie apelacji', id => id);
+    guardAppeal('transferAppealToVerdict', 'rozpatrzenie apelacji (werdykt)', (caseId, driverId, appealId) => appealId);
+
+    // Wysłanie werdyktu z panelu (numer sprawy / apelacji można wpisać ręcznie).
+    if (window.fiaVerdictApproval && typeof window.fiaVerdictApproval.guard === 'function') {
+        const baseGuard = window.fiaVerdictApproval.guard;
+        window.fiaVerdictApproval.guard = function (caseId) {
+            try {
+                const appId = appealIdIn($('caseId') ? $('caseId').value : '');
+                if (appId) { if (stopAppeal(findAppeal(appId), 'wysłanie werdyktu apelacji')) return true; }
+                else if (stopIncidents([caseId], 'wysłanie werdyktu')) return true;
+            } catch (e) { console.warn('[141] guard werdyktu:', e); }
+            return baseGuard.apply(this, arguments);
+        };
+    } else console.warn('[141] brak fiaVerdictApproval.guard — werdykt z panelu nie jest chroniony przed ukrytą sprawą');
+
+    // Informacja w panelu werdyktu, gdy w polu ID wpisano ukrytą sprawę / apelację.
+    const rform = $('responseForm');
+    if (rform) rform.insertAdjacentHTML('beforebegin', '<div id="f141VerdictInfo"></div>');
+    function renderVerdictInfo() {
+        const box = $('f141VerdictInfo'); if (!box) return;
+        let html = '';
+        if (on() && isStaff()) {
+            const raw = $('caseId') ? $('caseId').value : '', appId = appealIdIn(raw);
+            if (appId) { const a = findAppeal(appId); if (a && appealHidden(a)) html = '🔒 Apelacja <b>' + esc(a.appealId) + '</b> nie została jeszcze przypisana do sędziego — nie możesz jej rozpatrzyć, dopóki ktoś jej nie przypisze.'; }
+            else { const r = findCase(String(raw).trim().split(/\s+/)[0]); if (r && incidentHidden(r)) html = '🔒 Sprawa <b>' + esc(r.id) + '</b> nie została jeszcze przypisana do sędziego — nie możesz wydać werdyktu, dopóki ktoś jej nie przypisze.'; }
+        }
+        box.innerHTML = html; box.style.display = html ? 'block' : 'none';
+    }
+    if ($('caseId')) $('caseId').addEventListener('input', renderVerdictInfo);
+    const afterRender = window.renderAdmin;
+    if (typeof afterRender === 'function') window.renderAdmin = function () { const out = afterRender.apply(this, arguments); try { renderVerdictInfo(); } catch (e) { /* noop */ } return out; };
+})();
+</script>
+
 </body>
 </html>
