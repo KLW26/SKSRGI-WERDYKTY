@@ -3737,7 +3737,7 @@
         <span class="error-message" id="chatFileError">Możesz dodać maksymalnie 5 plików, łącznie do 1GB.</span>
         <div id="chatUploadProgress" style="display:none; font-size:11px; color:var(--text-dim); margin-top:4px;"></div>
         <div class="row">
-          <input id="chatNick" type="text" placeholder="Twój Sędziowski Nick" style="width: 150px;" value="Steward">
+          <input id="chatNick" type="text" class="input-locked" readonly tabindex="-1" placeholder="Nick z logowania" title="Nick sędziego jest pobierany z logowania i nie można go zmienić" style="width: 150px;" value="">
           <input id="chatMsg" type="text" placeholder="Napisz wiadomość jako sędzia..." onkeydown="if(event.key === 'Enter') sendChatMessage()">
           <label class="btn-attach" for="chatFile" title="Dołącz plik z komputera">📎</label>
           <input id="chatFile" type="file" accept="image/*,video/*,.pdf,.txt,.log" multiple style="display:none;">
@@ -7948,6 +7948,7 @@ function updateLoggedInAsLabel() {
         nickEl.textContent = "";
     }
     updateJudgeFieldFromSession();
+    updateChatNickFromSession();
 }
 
 // Uzupełnia pole "Sędzia prowadzący" nickiem zalogowanego konta (steward)
@@ -7965,6 +7966,16 @@ function updateJudgeFieldFromSession() {
         judgeInput.readOnly = true;
         judgeInput.classList.add("input-locked");
     }
+}
+
+// Uzupełnia pole nicka w czacie sędziowskim nickiem zalogowanego konta (steward) i blokuje je do edycji —
+// wiadomości na czacie są zawsze podpisane nickiem z aktualnej sesji, a nie ręcznie wpisanym tekstem.
+function updateChatNickFromSession() {
+    const chatNickInput = document.getElementById("chatNick");
+    if (!chatNickInput) return;
+    chatNickInput.value = (isAdminAuthenticated && loggedInSteward && loggedInSteward.nick) ? loggedInSteward.nick : "";
+    chatNickInput.readOnly = true;
+    chatNickInput.classList.add("input-locked");
 }
 
 // ============ LOGOWANIE KIEROWCÓW PRZEZ DISCORD (OAuth2) ============
@@ -12610,7 +12621,8 @@ async function sendChatMessage() {
         return;
     }
     const msgData = {
-        nick: document.getElementById("chatNick").value || "Steward",
+        // Nick zawsze z sesji (logowania) — pole „chatNick” jest tylko podglądem i nie jest źródłem prawdy.
+        nick: (loggedInSteward && loggedInSteward.nick) || "Steward",
         text: text,
         role: "steward",
         caseId: selectedCaseId || "Ogólny",
@@ -14141,6 +14153,7 @@ window.addEventListener("DOMContentLoaded", () => {
         tryAutoLogin();
     }
     updateJudgeFieldFromSession();
+    updateChatNickFromSession();
 
     // Dostęp do Kosza i Użytkowników wynika z uprawnień konta (canOpenTrash / canOpenUsersSection).
     try { sessionStorage.removeItem("trashAuth"); sessionStorage.removeItem("usersAuth"); } catch (e) {}
