@@ -4243,6 +4243,9 @@
                                 <input type="checkbox" id="perm_assign" style="width: auto; margin: 0; cursor: pointer;"> Przypisywanie zgłoszeń do sędziów (ASSIGN)
                             </label>
                             <label style="display: flex; align-items: center; gap: 10px; text-transform: none; font-size: 12px; color: var(--text); cursor: pointer;">
+                                <input type="checkbox" id="perm_assign_appeals" style="width: auto; margin: 0; cursor: pointer;"> Przypisywanie apelacji do sędziów (ASSIGN-APP)
+                            </label>
+                            <label style="display: flex; align-items: center; gap: 10px; text-transform: none; font-size: 12px; color: var(--text); cursor: pointer;">
                                 <input type="checkbox" id="perm_appeals" style="width: auto; margin: 0; cursor: pointer;"> Rozpatrywanie apelacji (APP)
                             </label>
                             <label style="display: flex; align-items: center; gap: 10px; text-transform: none; font-size: 12px; color: var(--text); cursor: pointer;">
@@ -5067,7 +5070,7 @@ const R2_WORKER_URL = "https://fia-upload-presign.andrzejkedzior170.workers.dev"
 const LEAGUE_OWNER_PERMISSIONS = {
     review_incidents: true, review_appeals: true, manage_users: true, access_trash: true,
     edit_reports: true, edit_notes: true, edit_appeals: true, clear_chat: true, manage_settings: true,
-    delete_verdicts: true, delete_reports: true, delete_appeals: true, edit_appeal_verdicts: true, no_lock_restrictions: true, assign_cases: true
+    delete_verdicts: true, delete_reports: true, delete_appeals: true, edit_appeal_verdicts: true, no_lock_restrictions: true, assign_cases: true, assign_appeals: true
 };
 function isOwnerId(discordId) {
     const uid = currentUid();
@@ -13449,19 +13452,20 @@ function autoAssignPermissions() {
     const pEditAppealVerdicts = document.getElementById("perm_edit_appeal_verdicts");
     const pNoBlock = document.getElementById("perm_no_block");
     const pAssign = document.getElementById("perm_assign");
+    const pAssignApp = document.getElementById("perm_assign_appeals");
 
     if (role === "Główny Steward") {
         pReview.checked = true; pAppeals.checked = true; pUsers.checked = true; pTrash.checked = true; pEdit.checked = true; pNotes.checked = true; pEditAppeals.checked = true; pChat.checked = true; pSettings.checked = true;
-        pDeleteVerdicts.checked = true; pDeleteReports.checked = true; pDeleteAppeals.checked = true; pEditAppealVerdicts.checked = true; pNoBlock.checked = true; pAssign.checked = true;
+        pDeleteVerdicts.checked = true; pDeleteReports.checked = true; pDeleteAppeals.checked = true; pEditAppealVerdicts.checked = true; pNoBlock.checked = true; pAssign.checked = true; pAssignApp.checked = true;
     } else if (role === "Steward") {
         pReview.checked = true; pAppeals.checked = true; pUsers.checked = false; pTrash.checked = false; pEdit.checked = false; pNotes.checked = false; pEditAppeals.checked = false; pChat.checked = false; pSettings.checked = false;
-        pDeleteVerdicts.checked = false; pDeleteReports.checked = false; pDeleteAppeals.checked = false; pEditAppealVerdicts.checked = false; pNoBlock.checked = false; pAssign.checked = false;
+        pDeleteVerdicts.checked = false; pDeleteReports.checked = false; pDeleteAppeals.checked = false; pEditAppealVerdicts.checked = false; pNoBlock.checked = false; pAssign.checked = false; pAssignApp.checked = false;
     } else if (role === "Junior Steward") {
         pReview.checked = true; pAppeals.checked = false; pUsers.checked = false; pTrash.checked = false; pEdit.checked = false; pNotes.checked = false; pEditAppeals.checked = false; pChat.checked = false; pSettings.checked = false;
-        pDeleteVerdicts.checked = false; pDeleteReports.checked = false; pDeleteAppeals.checked = false; pEditAppealVerdicts.checked = false; pNoBlock.checked = false; pAssign.checked = false;
+        pDeleteVerdicts.checked = false; pDeleteReports.checked = false; pDeleteAppeals.checked = false; pEditAppealVerdicts.checked = false; pNoBlock.checked = false; pAssign.checked = false; pAssignApp.checked = false;
     } else {
         pReview.checked = false; pAppeals.checked = false; pUsers.checked = false; pTrash.checked = false; pEdit.checked = false; pNotes.checked = false; pEditAppeals.checked = false; pChat.checked = false; pSettings.checked = false;
-        pDeleteVerdicts.checked = false; pDeleteReports.checked = false; pDeleteAppeals.checked = false; pEditAppealVerdicts.checked = false; pNoBlock.checked = false; pAssign.checked = false;
+        pDeleteVerdicts.checked = false; pDeleteReports.checked = false; pDeleteAppeals.checked = false; pEditAppealVerdicts.checked = false; pNoBlock.checked = false; pAssign.checked = false; pAssignApp.checked = false;
     }
 }
 
@@ -13499,7 +13503,8 @@ async function saveSteward(event) {
         delete_appeals: document.getElementById("perm_delete_appeals").checked,
         edit_appeal_verdicts: document.getElementById("perm_edit_appeal_verdicts").checked,
         no_lock_restrictions: document.getElementById("perm_no_block").checked,
-        assign_cases: document.getElementById("perm_assign").checked
+        assign_cases: document.getElementById("perm_assign").checked,
+        assign_appeals: document.getElementById("perm_assign_appeals").checked
     };
 
     const oldStewardSnapshot = existing ? (({ id: _dropId, password: _dropPw, ...rest }) => cloneForRestore(rest))(existing) : null;
@@ -13541,6 +13546,7 @@ function editSteward(discordId) {
     document.getElementById("perm_edit_appeal_verdicts").checked = !!st.permissions?.edit_appeal_verdicts;
     document.getElementById("perm_no_block").checked = !!st.permissions?.no_lock_restrictions;
     document.getElementById("perm_assign").checked = !!st.permissions?.assign_cases;
+    document.getElementById("perm_assign_appeals").checked = !!st.permissions?.assign_appeals;
 }
 
 async function deleteSteward(discordId, nick) {
@@ -13770,6 +13776,7 @@ function renderStewardsTable() {
         let permsHtml = "";
         if (st.permissions?.review_incidents) permsHtml += `<span class="badge badge-accepted" style="font-size:9px; margin-right:4px; padding:1px 4px;" title="Zgłoszenia">INC</span>`;
         if (st.permissions?.assign_cases) permsHtml += `<span class="badge" style="background:#0f766e; font-size:9px; margin-right:4px; padding:1px 4px; color:white; border: 1px solid #115e59;" title="Przypisywanie zgłoszeń do sędziów">ASSIGN</span>`;
+        if (st.permissions?.assign_appeals) permsHtml += `<span class="badge" style="background:#0e7490; font-size:9px; margin-right:4px; padding:1px 4px; color:white; border: 1px solid #155e75;" title="Przypisywanie apelacji do sędziów">ASSIGN-APP</span>`;
         if (st.permissions?.review_appeals) permsHtml += `<span class="badge badge-appeal" style="font-size:9px; margin-right:4px; padding:1px 4px;" title="Apelacje">APP</span>`;
         if (st.permissions?.manage_users) permsHtml += `<span class="badge badge-pending" style="font-size:9px; margin-right:4px; padding:1px 4px;" title="Sędziowie">USR</span>`;
         if (st.permissions?.access_trash) permsHtml += `<span class="badge badge-rejected" style="font-size:9px; margin-right:4px; padding:1px 4px;" title="Kosz">TRSH</span>`;
@@ -25287,7 +25294,7 @@ wrapAfter("renderAdminChatBox", () => render(false));
 
 <!-- ============================================================
      ROZBUDOWA 138 — ręczne przypisywanie apelacji do stewarda (z wyłączeniem sędziego, który wydał werdykt)
-     Dla Głównych Stewardów, ROOT i stewardów z uprawnieniem „Przypisywanie zgłoszeń” (ASSIGN): przycisk „Przypisz…”
+     Dla Głównych Stewardów, ROOT i stewardów z osobnym uprawnieniem „Przypisywanie apelacji” (ASSIGN-APP): przycisk „Przypisz…”
      przy otwartej apelacji. Na liście są stewardowie z uprawnieniem do apelacji (APP), ROOT i Główni Stewardowie —
      bez sędziego (sędziów), który wydał werdykt zaskarżony apelacją (reguła z Rozbudowy 137).
      Zapis: staffIncidents/<sprawa>/appealAssignments/<ID apelacji> (dane prywatne stewardów, jak „assignedTo” zgłoszeń),
@@ -25330,8 +25337,9 @@ wrapAfter("renderAdminChatBox", () => render(false));
     const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
     const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* noop */ } };
     const isStaff = () => typeof isAdminAuthenticated !== 'undefined' && isAdminAuthenticated && typeof loggedInSteward !== 'undefined' && !!loggedInSteward;
-    // Tak samo jak przy zgłoszeniach (Rozbudowa 136): Główny Steward / ROOT albo uprawnienie ASSIGN (permissions.assign_cases).
-    const canAssign = () => isStaff() && ((typeof isRootSteward === 'function' && isRootSteward()) || !!(loggedInSteward.permissions && loggedInSteward.permissions.assign_cases === true));
+    // Osobne uprawnienie od zgłoszeń: Główny Steward / ROOT albo „Przypisywanie apelacji” (ASSIGN-APP → permissions.assign_appeals).
+    // Samo ASSIGN (zgłoszenia, assign_cases) apelacji nie obejmuje.
+    const canAssign = () => isStaff() && ((typeof isRootSteward === 'function' && isRootSteward()) || !!(loggedInSteward.permissions && loggedInSteward.permissions.assign_appeals === true));
     const myKey = () => String(loggedInSteward.id || loggedInSteward.nick);
     const norm = s => String(s == null ? '' : s).trim().toLowerCase();
     const incidents = () => (typeof globalIncidents !== 'undefined' ? globalIncidents : []);
@@ -25396,7 +25404,7 @@ wrapAfter("renderAdminChatBox", () => render(false));
     function closeModal() { if (modal) { modal.remove(); modal = null; } }
     function openModal(appealId) {
         closeModal();
-        if (!canAssign()) return alert('Przypisywanie apelacji jest dostępne dla Głównych Stewardów, ROOT i stewardów z uprawnieniem „Przypisywanie zgłoszeń” (ASSIGN).');
+        if (!canAssign()) return alert('Przypisywanie apelacji jest dostępne dla Głównych Stewardów, ROOT i stewardów z uprawnieniem „Przypisywanie apelacji” (ASSIGN-APP).');
         const a = findAppeal(appealId);
         if (!a || !isOpen(a)) return alert('Można przypisać tylko apelację, która nie została jeszcze rozpatrzona.');
         const stewards = eligibleStewards(a), cur = assigneeOf(a), judges = verdictJudges(a);
@@ -25440,7 +25448,7 @@ wrapAfter("renderAdminChatBox", () => render(false));
     async function run(a, steward) {
         const prev = assigneeOf(a);
         const selfRelease = !steward && prev && String(prev.id) === myKey();   // przypisany może zwolnić własną apelację
-        if (!canAssign() && !selfRelease) return alert('Przypisywanie apelacji jest dostępne dla Głównych Stewardów, ROOT i stewardów z uprawnieniem „Przypisywanie zgłoszeń” (ASSIGN).');
+        if (!canAssign() && !selfRelease) return alert('Przypisywanie apelacji jest dostępne dla Głównych Stewardów, ROOT i stewardów z uprawnieniem „Przypisywanie apelacji” (ASSIGN-APP).');
         const me = loggedInSteward.nick;
         if (steward && verdictJudges(a).map(norm).includes(norm(steward.nick))) return alert('Nie można przypisać apelacji stewardowi, który wydał werdykt zaskarżony tą apelacją (' + steward.nick + ').');
         if (steward && prev && String(prev.id) === steward.id) { closeModal(); return alert('Nic do zrobienia: ' + steward.nick + ' już rozpatruje apelację ' + a.appealId + '.'); }
@@ -25660,7 +25668,7 @@ wrapAfter("renderAdminChatBox", () => render(false));
     };
     const ERR_TEXT = {
         not_steward: 'To konto nie jest stewardem.',
-        not_assigner: 'To konto nie ma uprawnienia do przypisywania (ASSIGN).',
+        not_assigner: 'To konto nie ma uprawnienia do przypisywania (ASSIGN / ASSIGN-APP).',
         not_assigned: 'Baza nie potwierdziła tego przypisania (albo minęło zbyt dużo czasu).',
         invalid_target: 'Nieprawidłowe Discord ID stewarda.',
         bot_not_configured: 'Bot Discorda nie jest ustawiony w Workerze (DISCORD_BOT_TOKEN).',
