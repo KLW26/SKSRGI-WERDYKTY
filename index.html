@@ -24740,9 +24740,10 @@ wrapAfter("renderAdminChatBox", () => render(false));
      „Przypisz zaznaczone…” w pasku masowych akcji. Dawne „Przejmij” zostało usunięte. Zapis idzie tą samą ścieżką,
      co dotychczasowe „Przejmij” (incidents/<ID>/assignedTo), z wpisem w Dzienniku Akcji
      i możliwością cofnięcia. Przypisany steward dostaje powiadomienie w dzwonku.
-     BLOKADA: sprawa przypisana (przed werdyktem: „Oczekuje”, „Przyjęte”) jest zablokowana dla wszystkich
-     poza przypisanym stewardem — zwykły steward dostaje komunikat, Główny Steward/ROOT może ją obejść po
-     potwierdzeniu. Wzorzec jak przy blokadzie „werdykt czeka na akceptację” (Rozbudowa 132).
+     BLOKADA: sprawa przypisana (przed werdyktem: „Oczekuje”, „Przyjęte”) jest zablokowana dla WSZYSTKICH
+     poza przypisanym stewardem, także dla Głównego Stewarda/ROOT. Chcąc ją przejąć, Główny Steward/ROOT
+     używa „Przypisz…” (przepisuje na siebie albo zdejmuje przypisanie). Wzorzec jak przy blokadzie
+     „werdykt czeka na akceptację” (Rozbudowa 132).
      Cały blok można usunąć bez wpływu na resztę strony.
      ============================================================ -->
 <style id="f136Style">
@@ -24992,12 +24993,9 @@ wrapAfter("renderAdminChatBox", () => render(false));
     }
     const whoHas = r => (r.assignedTo && r.assignedTo.nick) || '?';
     function blockText(list, what) {
-        if (list.length === 1) return '🔒 Nie można wykonać akcji „' + what + '” — sprawa ' + list[0].id + ' jest przypisana do: ' + whoHas(list[0]) + '.\n\nTylko przypisany steward (albo Główny Steward/ROOT) może ją rozpatrywać. Poproś o przepisanie sprawy lub o zdjęcie przypisania.';
+        const hint = isRoot() ? 'Aby ją ruszyć, użyj przycisku „Przypisz…”: przepisz sprawę na siebie albo zdejmij przypisanie.' : 'Tylko przypisany steward może ją rozpatrywać. Poproś Głównego Stewarda o przepisanie sprawy lub zdjęcie przypisania.';
+        if (list.length === 1) return '🔒 Nie można wykonać akcji „' + what + '” — sprawa ' + list[0].id + ' jest przypisana do: ' + whoHas(list[0]) + '.\n\n' + hint;
         return '🔒 Nie można wykonać akcji „' + what + '” — ' + list.length + ' spraw jest przypisanych do innych stewardów: ' + list.slice(0, 8).map(r => r.id + ' (' + whoHas(r) + ')').join(', ') + (list.length > 8 ? ' i ' + (list.length - 8) + ' kolejnych' : '') + '.\n\nOdznacz je i spróbuj ponownie.';
-    }
-    function overrideText(list, what) {
-        if (list.length === 1) return 'Sprawa ' + list[0].id + ' jest przypisana do: ' + whoHas(list[0]) + '.\n\nWykonać akcję „' + what + '” mimo to?';
-        return list.length + ' spraw jest przypisanych do innych stewardów: ' + list.slice(0, 8).map(r => r.id + ' (' + whoHas(r) + ')').join(', ') + (list.length > 8 ? ' i ' + (list.length - 8) + ' kolejnych' : '') + '.\n\nWykonać akcję „' + what + '” mimo to?';
     }
     const loggedAt = new Map();
     function logLock(list, what, text) {
@@ -25011,17 +25009,12 @@ wrapAfter("renderAdminChatBox", () => render(false));
             });
         } catch (e) { console.warn('[136] logLock:', e); }
     }
-    // true = akcję trzeba zatrzymać
+    // true = akcję trzeba zatrzymać (blokada dotyczy każdego poza przypisanym stewardem — także ROOT)
     function mustStop(list, what) {
         if (!list.length) return false;
-        if (!isRoot()) {
-            alert(blockText(list, what));
-            logLock(list, what, '🔒 Zablokowano próbę: {what} — sprawa jest przypisana do: {who}.');
-            return true;
-        }
-        if (!confirm(overrideText(list, what))) return true;
-        logLock(list, what, '⚠️ Wykonano „{what}” mimo przypisania sprawy do: {who} (decyzja Głównego Stewarda/ROOT).');
-        return false;
+        alert(blockText(list, what));
+        logLock(list, what, '🔒 Zablokowano próbę: {what} — sprawa jest przypisana do: {who}.');
+        return true;
     }
     function guardBefore(name, what, idsOf) {
         const orig = window[name];
@@ -25056,18 +25049,18 @@ wrapAfter("renderAdminChatBox", () => render(false));
     // Wygląd: szare przyciski (zwykły steward), znacznik 🔒 przy przypisanym stewardzie, informacja w panelu werdyktu.
     function lockRows() {
         if (!isStaff()) return;
-        const root = isRoot();
         document.querySelectorAll('#adminTableBody .admin-row-cb').forEach(cb => {
             const tr = cb.closest('tr'), r = findCase(cb.dataset.id);
             if (!tr || !r || !r.assignedTo || !LOCK_STATUSES.includes(r.status)) return;
             const locked = String(r.assignedTo.id) !== myKey(), cell = tr.lastElementChild;
             if (!cell || cell.dataset.f136lock === '1') return;
             cell.dataset.f136lock = '1';
-            const title = locked ? 'Sprawa zablokowana — rozpatruje: ' + whoHas(r) + '. Tylko przypisany steward (albo Główny Steward/ROOT) może ją rozpatrywać.' : 'Sprawa przypisana do Ciebie.';
+            const title = locked ? 'Sprawa zablokowana — rozpatruje: ' + whoHas(r) + '. Tylko przypisany steward może ją ruszać.' + (isRoot() ? ' Użyj „Przypisz…”, aby przepisać ją na siebie lub zdjąć przypisanie.' : '') : 'Sprawa przypisana do Ciebie — dla pozostałych stewardów (także Głównego Stewarda/ROOT) jest zablokowana. „Zwolnij” ją odblokuje.';
+            const label = locked ? '🔒 ' + whoHas(r) : '🔒 Tylko Ty';
             const chip = cell.querySelector('.chip-assign, .chip-mine');
-            if (chip) { chip.textContent = (locked ? '🔒 ' : '👤 ') + whoHas(r); chip.title = title; }
-            else { const box = cell.querySelector('.action-btns'); const html = '<div><span class="case-chip ' + (locked ? 'chip-assign' : 'chip-mine') + '" title="' + esc(title) + '">' + (locked ? '🔒 ' : '👤 ') + esc(whoHas(r)) + '</span></div>'; if (box) box.insertAdjacentHTML('beforebegin', html); else cell.insertAdjacentHTML('beforeend', html); }
-            if (locked && !root) cell.querySelectorAll('.action-btns button').forEach(btn => { if (btn.classList.contains('f136-assign-btn')) return; btn.disabled = true; btn.classList.add('f136-locked-btn'); btn.title = '🔒 Sprawa ' + r.id + ' jest przypisana do: ' + whoHas(r) + ' — akcja zablokowana'; });
+            if (chip) { chip.textContent = label; chip.title = title; }
+            else { const box = cell.querySelector('.action-btns'); const html = '<div><span class="case-chip ' + (locked ? 'chip-assign' : 'chip-mine') + '" title="' + esc(title) + '">' + esc(label) + '</span></div>'; if (box) box.insertAdjacentHTML('beforebegin', html); else cell.insertAdjacentHTML('beforeend', html); }
+            if (locked) cell.querySelectorAll('.action-btns button').forEach(btn => { if (btn.classList.contains('f136-assign-btn')) return; btn.disabled = true; btn.classList.add('f136-locked-btn'); btn.title = '🔒 Sprawa ' + r.id + ' jest przypisana do: ' + whoHas(r) + ' — akcja zablokowana'; });
         });
     }
     const rform = $('responseForm');
@@ -25076,9 +25069,13 @@ wrapAfter("renderAdminChatBox", () => render(false));
         const box = $('f136VerdictInfo'); if (!box) return;
         const inc = isStaff() && typeof verdictCaseFromForm === 'function' ? verdictCaseFromForm() : null;
         const lk = inc ? lockedAgainstMe([inc.id]) : [];
-        if (!lk.length) { box.style.display = 'none'; return; }
-        box.innerHTML = '🔒 Sprawa <b>' + esc(lk[0].id) + '</b> jest przypisana do: <b>' + esc(whoHas(lk[0])) + '</b>. ' + (isRoot() ? 'Jako Główny Steward/ROOT możesz wydać werdykt po dodatkowym potwierdzeniu.' : 'Werdykt może wydać tylko ten steward (albo Główny Steward/ROOT).');
-        box.style.display = 'block';
+        if (lk.length) {
+            box.innerHTML = '🔒 Sprawa <b>' + esc(lk[0].id) + '</b> jest przypisana do: <b>' + esc(whoHas(lk[0])) + '</b> — werdykt może wydać tylko ten steward.' + (isRoot() ? ' Aby ją przejąć, użyj „Przypisz…” w tabeli zgłoszeń.' : '');
+            box.style.cssText = 'display:block;';
+        } else if (inc && inc.assignedTo && LOCK_STATUSES.includes(inc.status) && isStaff() && String(inc.assignedTo.id) === myKey()) {
+            box.innerHTML = '🔒 Sprawa <b>' + esc(inc.id) + '</b> jest przypisana do Ciebie — pozostali stewardowie (także Główny Steward/ROOT) nie mogą jej ruszać, dopóki jej nie zwolnisz.';
+            box.style.cssText = 'display:block; border-color:var(--green-text,#34d399); color:var(--green-text,#34d399);';
+        } else box.style.display = 'none';
     }
     if ($('caseId')) $('caseId').addEventListener('input', renderVerdictInfo);
 
