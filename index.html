@@ -24736,440 +24736,220 @@ wrapAfter("renderAdminChatBox", () => render(false));
 })();
 </script>
 <!-- ============================================================
-     ROZBUDOWA 135 — usprawnienia obiegu spraw (stewardzi) i panelu kierowcy
-     Wszystko działa po stronie przeglądarki: nic nowego nie trafia do Firebase.
-     Dane osobiste (zapisane widoki, przypomnienia, migawka „co nowego”) leżą w localStorage.
-     Cały blok można usunąć bez wpływu na resztę strony (od tego komentarza do końca poniższego bloku skryptu).
+     ROZBUDOWA 136 — ręczne przypisywanie spraw do wybranego sędziego (stewarda)
+     Dla Głównych Stewardów i ROOT: przycisk „👤 Przypisz…” w wierszu sprawy oraz
+     „👤 Przypisz zaznaczone…” w pasku masowych akcji. Zapis idzie tą samą ścieżką,
+     co dotychczasowe „Przejmij” (incidents/<ID>/assignedTo), z wpisem w Dzienniku Akcji
+     i możliwością cofnięcia. Przypisany steward dostaje powiadomienie w dzwonku.
+     Cały blok można usunąć bez wpływu na resztę strony.
      ============================================================ -->
-<style id="f135Style">
-.f135-bar { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card); display: none; }
-.f135-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.f135-lbl { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--text-dim); margin-right: 4px; }
-.f135-sp { flex: 1 1 auto; }
-.f135-chip, .f135-chip button, .f135-btn, .f135-rem-btn { font: inherit; font-size: 11px; color: var(--text); cursor: pointer; }
-.f135-chip { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 999px; background: rgba(255,255,255,0.04); padding: 0; overflow: hidden; }
-.f135-chip > button { background: transparent; border: 0; padding: 4px 10px; }
-.f135-chip > button:hover, .f135-chip:hover { background: rgba(255,255,255,0.10); }
-.f135-chip.on { border-color: var(--red); }
-.f135-chip .x { padding: 4px 8px 4px 2px; color: var(--text-dim); }
-.f135-chip .x:hover { color: var(--red); }
-.f135-chip .n { opacity: .6; margin-left: 4px; }
-.f135-btn { border: 1px solid var(--border); border-radius: 4px; background: transparent; padding: 4px 10px; }
-.f135-btn:hover { background: rgba(255,255,255,0.08); }
-.f135-load { margin-top: 8px; font-size: 12px; color: var(--text); }
-.f135-load summary { cursor: pointer; color: var(--text-dim); font-size: 11px; letter-spacing: .5px; }
-.f135-load table { margin: 8px 0 2px; border-collapse: collapse; width: auto; min-width: 360px; }
-.f135-load th, .f135-load td { padding: 4px 14px 4px 0; text-align: left; font-size: 12px; border: 0; background: transparent; }
-.f135-load th { color: var(--text-dim); font-weight: 600; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
-.f135-load tr.me td { color: var(--gold); }
-.f135-load tr.free td { color: var(--amber-text, #fbbf24); }
-.f135-remlist { margin-top: 8px; border-top: 1px dashed var(--border); padding-top: 8px; font-size: 12px; }
-.f135-remitem { display: flex; align-items: center; gap: 10px; padding: 3px 0; }
-.f135-remitem b { min-width: 90px; }
-.f135-rem-btn { background: transparent; border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; margin-left: 6px; vertical-align: middle; }
-.f135-rem-btn:hover { background: rgba(255,255,255,0.10); }
-.f135-rem-chip { display: inline-block; margin-left: 6px; font-size: 10px; color: var(--amber-text, #fbbf24); }
-.f135-pop { position: fixed; z-index: 100000; width: 250px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); box-shadow: 0 8px 30px rgba(0,0,0,.5); font-size: 12px; color: var(--text); }
-.f135-pop h4 { margin: 0 0 8px; font-size: 12px; }
-.f135-pop .g { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
-.f135-pop .g button, .f135-pop .c button, .f135-pop .d { font: inherit; font-size: 11px; color: var(--text); cursor: pointer; border: 1px solid var(--border); border-radius: 4px; background: rgba(255,255,255,0.05); padding: 5px 6px; }
-.f135-pop .g button:hover, .f135-pop .c button:hover, .f135-pop .d:hover { background: rgba(255,255,255,0.12); }
-.f135-pop .c { display: flex; gap: 6px; }
-.f135-pop .c input { flex: 1; min-width: 0; font-size: 11px; padding: 4px; background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: 4px; color-scheme: dark; }
-.f135-pop .d { display: block; width: 100%; margin-top: 8px; color: var(--red-text, #f87171); }
-
-#f135Hist { margin-bottom: 14px; }
-.f135-card { border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card); padding: 10px 12px; margin-bottom: 10px; font-size: 12px; color: var(--text); }
-.f135-card h4 { margin: 0 0 6px; font-size: 13px; }
-.f135-news { border-color: rgba(59,130,246,.5); background: rgba(59,130,246,.08); }
-.f135-news ul { margin: 6px 0 8px 18px; padding: 0; }
-.f135-news li { margin: 2px 0; }
-.f135-pts .bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,0.08); overflow: hidden; margin: 6px 0; }
-.f135-pts .bar i { display: block; height: 100%; border-radius: 4px; }
-.f135-pts .ok i { background: #10b981; } .f135-pts .warn i { background: #fbbf24; } .f135-pts .bad i { background: #ef4444; }
-.f135-pts small, .f135-card small { color: var(--text-dim); }
-.f135-pn { font-size: 11px; color: var(--text-dim); margin-top: 6px; }
-.f135-pn a { color: var(--text); cursor: pointer; text-decoration: underline; }
-.f135-hfilter input { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
-.f135-hfilter .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+<style id="f136Style">
+.f136-overlay { position: fixed; inset: 0; z-index: 100001; background: rgba(0,0,0,.65); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.f136-modal { width: min(460px, 100%); max-height: 86vh; display: flex; flex-direction: column; background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 18px 60px rgba(0,0,0,.6); color: var(--text); }
+.f136-modal header { padding: 14px 16px 8px; }
+.f136-modal h3 { margin: 0 0 4px; font-size: 15px; }
+.f136-modal .sub { font-size: 11px; color: var(--text-dim); line-height: 1.5; }
+.f136-modal .f136-q { margin: 8px 16px 4px; padding: 7px 10px; font: inherit; font-size: 12px; color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: 4px; }
+.f136-list { overflow: auto; padding: 6px 16px; display: flex; flex-direction: column; gap: 6px; }
+.f136-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; font-size: 12px; color: var(--text); background: rgba(255,255,255,.04); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; cursor: pointer; }
+.f136-item:hover:not([disabled]) { background: rgba(255,255,255,.10); border-color: var(--red); }
+.f136-item[disabled] { opacity: .45; cursor: not-allowed; }
+.f136-item b { flex: 1 1 auto; font-weight: 700; }
+.f136-item small { color: var(--text-dim); font-size: 10px; letter-spacing: .5px; text-transform: uppercase; }
+.f136-item .tag { font-size: 10px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border); color: var(--amber-text, #fbbf24); }
+.f136-modal footer { display: flex; justify-content: space-between; gap: 8px; padding: 10px 16px 14px; border-top: 1px solid var(--border); }
+.f136-modal footer button { font: inherit; font-size: 11px; color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+.f136-modal footer button:hover { background: rgba(255,255,255,.10); }
+.f136-modal footer .warn { color: var(--red-text, #f87171); }
+.f136-assign-btn { margin-top: 4px; background: #1d4ed8; color: #fff; border: 0; cursor: pointer; }
+.f136-empty { font-size: 12px; color: var(--text-dim); padding: 10px 0; }
 </style>
 <script>
-/* === ROZBUDOWA 135 === */
+/* === ROZBUDOWA 136 === */
 (function () {
     'use strict';
 
-    /* ---------- pomocnicze ---------- */
     const $ = id => document.getElementById(id);
     const esc = s => (typeof escapeHtml === 'function') ? escapeHtml(s == null ? '' : s) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const L = (pl, en) => (typeof currentLang !== 'undefined' && currentLang === 'en') ? en : pl;
     const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
-    const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* pełny lub zablokowany localStorage — funkcje działają dalej w pamięci */ } };
+    const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* noop */ } };
+    const CLOSED = ['Odrzucone', 'Wycofane', 'Werdykt wydany'];            // sprawy zamknięte nie dostają przypisań
     const openStatuses = () => (typeof OPEN_STATUSES !== 'undefined' ? OPEN_STATUSES : ['Oczekuje', 'W apelacji']);
-    const caseTs = r => { const n = Number(r.timestamp); return n || new Date(r.timestamp).getTime() || 0; };
-    const fmtAge = ms => { const h = Math.max(0, Math.floor(ms / 3600000)); return h < 48 ? h + ' h' : Math.floor(h / 24) + ' d ' + (h % 24) + ' h'; };
-    const fmtWhen = t => new Date(t).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     const isStaff = () => typeof isAdminAuthenticated !== 'undefined' && isAdminAuthenticated && typeof loggedInSteward !== 'undefined' && !!loggedInSteward;
-    const skey = () => String(loggedInSteward.id || loggedInSteward.nick || 'anon');
+    const canAssign = () => isStaff() && typeof isRootSteward === 'function' && isRootSteward();
+    const myKey = () => String(loggedInSteward.id || loggedInSteward.nick);
+    const incidents = () => (typeof globalIncidents !== 'undefined' ? globalIncidents : []);
+    const assignable = r => !!r && !CLOSED.includes(r.status);
+    let noBy = false; // jeśli reguły bazy odrzucą pole „by”, zapisujemy bez niego
+
     function hook(name, after) {
-        // Owija istniejącą funkcję globalną: najpierw oryginał, potem nasz dodatek (błąd dodatku nigdy nie psuje oryginału).
         const base = window[name];
         if (typeof base !== 'function') return;
         window[name] = function () {
             const out = base.apply(this, arguments);
-            try { after.apply(this, arguments); } catch (e) { console.warn('[135] ' + name + ':', e); }
+            try { after.apply(this, arguments); } catch (e) { console.warn('[136] ' + name + ':', e); }
             return out;
         };
     }
 
-    /* =====================================================================
-       CZĘŚĆ A — STEWARDZI
-       ===================================================================== */
-    const VIEW_FIELDS = ['adminSearch', 'adminFilterStatus', 'adminFilterTrack', 'adminFilterCategory', 'adminFilterAssign', 'adminFilterAge', 'adminDateFrom', 'adminDateTo'];
-    const BUILTIN_VIEWS = [
-        { n: '🔥 Moja kolejka', f: { adminFilterStatus: 'Oczekuje', adminFilterAssign: 'mine' } },
-        { n: '🆓 Wolne do przejęcia', f: { adminFilterStatus: 'Oczekuje', adminFilterAssign: 'free' } },
-        { n: '⏱ Zalegające', f: { adminFilterAge: 'stale' } }
-    ];
-    const viewsKey = () => 'fia135_views_' + skey();
-    const getViews = () => { const v = lsGet(viewsKey(), []); return Array.isArray(v) ? v : []; };
-    let lastLoadSig = null, lastViewsSig = null, lastRemSig = null, remPanelOpen = false;
+    /* ---------- kto może dostać sprawę ---------- */
+    function eligibleStewards() {
+        const list = (typeof globalStewards !== 'undefined' ? globalStewards : []).filter(s => s && s.id && (s.role === 'ROOT' || s.role === 'Główny Steward' || (s.permissions && s.permissions.review_incidents)));
+        const load = {};
+        incidents().forEach(r => { if (r.assignedTo && openStatuses().includes(r.status)) { const k = String(r.assignedTo.id); load[k] = (load[k] || 0) + 1; } });
+        return list.map(s => ({ id: String(s.id), nick: s.nick || String(s.id), role: s.role || 'Steward', open: load[String(s.id)] || 0 }))
+            .sort((a, b) => a.open - b.open || a.nick.localeCompare(b.nick));
+    }
+    const isParty = (r, sid) => String(r.discordId) === sid || String(r.accusedDiscordId) === sid;
 
-    // — pasek nad tabelą zgłoszeń —
-    const anchor = $('adminExtraFilters');
-    if (anchor) anchor.insertAdjacentHTML('afterend',
-        '<div id="f135Bar" class="f135-bar">' +
-        '<div class="f135-row"><span class="f135-lbl">📌 Widoki</span><span id="f135Views" class="f135-row"></span>' +
-        '<button type="button" class="f135-btn" data-f135="saveview" title="Zapamiętaj bieżące filtry pod własną nazwą (tylko w tej przeglądarce)">💾 Zapisz bieżący widok</button>' +
-        '<span class="f135-sp"></span>' +
-        '<button type="button" class="f135-btn" id="f135RemBtn" data-f135="remlist">⏰ Przypomnienia (0)</button></div>' +
-        '<details id="f135Load" class="f135-load"><summary id="f135LoadSum">👥 Obciążenie stewardów</summary><div id="f135LoadBody"></div></details>' +
-        '<div id="f135RemList" class="f135-remlist" style="display:none;"></div>' +
-        '</div>');
+    /* ---------- okno wyboru ---------- */
+    let modal = null;
+    function closeModal() { if (modal) { modal.remove(); modal = null; } }
+    function openModal(ids) {
+        closeModal();
+        if (!canAssign()) return alert('Ręczne przypisywanie spraw jest dostępne dla Głównych Stewardów i ROOT.');
+        const cases = ids.map(id => incidents().find(r => r.id === id)).filter(assignable);
+        if (!cases.length) return alert('Nie ma tu spraw, które można przypisać (zamknięte sprawy są pomijane).');
+        const single = cases.length === 1 ? cases[0] : null;
+        const stewards = eligibleStewards();
+        const cur = single && single.assignedTo ? single.assignedTo : null;
 
-    function currentViewFields() {
-        const f = {};
-        VIEW_FIELDS.forEach(id => { const el = $(id); if (el) f[id] = el.value; });
-        return f;
-    }
-    function applyView(v) {
-        VIEW_FIELDS.forEach(id => {
-            const el = $(id); if (!el) return;
-            const want = v.f && v.f[id] !== undefined ? v.f[id] : null;
-            if (el.tagName === 'SELECT') {
-                const has = want !== null && [...el.options].some(o => o.value === want);
-                el.value = has ? want : (el.options[0] ? el.options[0].value : '');
-            } else el.value = want !== null ? want : '';
-        });
-        if (v.s !== undefined && typeof setAdminSplitTab === 'function' && v.s !== adminSplitFilter) setAdminSplitTab(v.s); // setAdminSplitTab sam odświeża tabelę
-        else renderAdmin();
-    }
-    function saveCurrentView() {
-        const name = (prompt('Nazwa widoku (np. „Moje – Monza”):') || '').trim().slice(0, 28);
-        if (!name) return;
-        const list = getViews().filter(v => v.n !== name);
-        if (list.length >= 12) return alert('Możesz zapisać maksymalnie 12 widoków — usuń któryś przyciskiem ×.');
-        list.push({ n: name, f: currentViewFields(), s: typeof adminSplitFilter !== 'undefined' ? adminSplitFilter : 'ALL' });
-        lsSet(viewsKey(), list);
-        lastViewsSig = null; refreshBar();
-    }
+        modal = document.createElement('div');
+        modal.className = 'f136-overlay';
+        modal.innerHTML = '<div class="f136-modal" role="dialog" aria-modal="true">' +
+            '<header><h3>👤 ' + (single ? 'Przypisz sprawę ' + esc(single.id) : 'Przypisz ' + cases.length + ' zaznaczonych spraw') + '</h3>' +
+            '<div class="sub">' + (single
+                ? 'Oskarżony: ' + esc(single.accusedNick || '—') + ' · ' + esc(single.track || '') + (single.split ? ' (' + esc(single.split) + ')' : '') + '<br>' + (cur ? 'Obecnie rozpatruje: <b>' + esc(cur.nick) + '</b>' : 'Sprawa nie jest jeszcze przypisana.')
+                : 'Sprawy przypisane komuś innemu zostaną przepisane. Pominę te, w których wybrany steward jest stroną (konflikt interesów).') + '</div></header>' +
+            (stewards.length > 7 ? '<input class="f136-q" id="f136Q" type="text" placeholder="Szukaj stewarda…" autocomplete="off">' : '') +
+            '<div class="f136-list" id="f136List"></div>' +
+            '<footer><button type="button" data-f136="cancel">Anuluj</button>' + (cases.some(r => r.assignedTo) ? '<button type="button" class="warn" data-f136="clear">Zdejmij przypisanie</button>' : '') + '</footer></div>';
+        document.body.appendChild(modal);
 
-    // — obciążenie stewardów (tylko odczyt z danych, które aplikacja już ma) —
-    function workloadData() {
-        const open = (typeof globalIncidents !== 'undefined' ? globalIncidents : []).filter(r => openStatuses().includes(r.status));
-        const rows = new Map();
-        const staff = (typeof globalStewards !== 'undefined' ? globalStewards : []).filter(s => s && (s.role === 'ROOT' || s.role === 'Główny Steward' || (s.permissions && s.permissions.review_incidents)));
-        staff.forEach(s => rows.set(String(s.id), { nick: s.nick || String(s.id), n: 0, oldest: Infinity }));
-        let free = { n: 0, oldest: Infinity };
-        open.forEach(r => {
-            const t = caseTs(r);
-            if (r.assignedTo) {
-                const k = String(r.assignedTo.id || r.assignedTo.nick);
-                if (!rows.has(k)) rows.set(k, { nick: r.assignedTo.nick || k, n: 0, oldest: Infinity });
-                const o = rows.get(k); o.n++; o.oldest = Math.min(o.oldest, t);
-            } else { free.n++; free.oldest = Math.min(free.oldest, t); }
-        });
-        return { rows, free, total: open.length };
-    }
-    function renderLoad() {
-        const sum = $('f135LoadSum'), body = $('f135LoadBody'); if (!sum || !body) return;
-        const { rows, free, total } = workloadData();
-        const me = loggedInSteward ? String(loggedInSteward.id || loggedInSteward.nick) : null;
-        const list = [...rows.entries()].sort((a, b) => b[1].n - a[1].n || a[1].nick.localeCompare(b[1].nick));
-        const least = list.length ? list.slice().sort((a, b) => a[1].n - b[1].n)[0] : null;
-        const now = Date.now();
-        const sumText = '👥 Obciążenie stewardów — otwarte: ' + total + ' · wolne: ' + free.n + (free.n ? ' (najstarsza ' + fmtAge(now - free.oldest) + ')' : '') + (least && list.length > 1 ? ' · najmniej obciążony: ' + least[1].nick + ' (' + least[1].n + ')' : '');
-        const sig = sumText + '|' + list.map(([k, v]) => k + v.n + (v.oldest === Infinity ? '' : Math.floor((now - v.oldest) / 3600000))).join(',');
-        if (sig === lastLoadSig) return;
-        lastLoadSig = sig;
-        sum.textContent = sumText;
-        body.innerHTML = '<table><thead><tr><th>Steward</th><th>Otwarte sprawy</th><th>Najstarsza</th></tr></thead><tbody>' +
-            list.map(([k, v]) => '<tr class="' + (k === me ? 'me' : '') + '"><td>' + esc(v.nick) + (k === me ? ' (Ty)' : '') + '</td><td>' + v.n + '</td><td>' + (v.n ? '⏱ ' + fmtAge(now - v.oldest) : '—') + '</td></tr>').join('') +
-            '<tr class="free"><td>Nieprzypisane</td><td>' + free.n + '</td><td>' + (free.n ? '⏱ ' + fmtAge(now - free.oldest) : '—') + '</td></tr></tbody></table>';
-    }
-
-    // — przypomnienia o sprawach —
-    const remKey = () => 'fia135_rem_' + skey();
-    const getRem = () => { const v = lsGet(remKey(), []); return Array.isArray(v) ? v : []; };
-    function addReminder(caseId, due) {
-        const a = getRem().filter(x => x.caseId !== caseId);
-        a.push({ caseId, due, created: Date.now() });
-        a.sort((x, y) => x.due - y.due);
-        lsSet(remKey(), a.slice(0, 50));
-        lastRemSig = null; refreshBar(); markRows();
-    }
-    function removeReminder(caseId) {
-        lsSet(remKey(), getRem().filter(x => x.caseId !== caseId));
-        lastRemSig = null; refreshBar(); markRows();
-    }
-    function checkReminders() {
-        if (!isStaff() || !(typeof globalIncidents !== 'undefined' && globalIncidents.length)) return; // dane jeszcze się nie wczytały
-        const now = Date.now(), all = getRem(), due = all.filter(x => x.due <= now);
-        if (!due.length) return;
-        lsSet(remKey(), all.filter(x => x.due > now));
-        due.forEach(x => {
-            const r = globalIncidents.find(i => i.id === x.caseId);
-            if (!r) return; // sprawa została usunięta
-            const late = now - x.due > 120000;
-            const body = 'Status: ' + r.status + (r.accusedNick ? ' · oskarżony: ' + r.accusedNick : '') + (late ? ' · przypomnienie spóźnione (' + fmtWhen(x.due) + ')' : '');
-            if (typeof pushAdminNotification === 'function') pushAdminNotification('incident', '⏰ Przypomnienie: ' + x.caseId, body, x.caseId);
-            else if (typeof showToast === 'function') showToast('⏰ Przypomnienie: ' + x.caseId, body);
-        });
-        lastRemSig = null; refreshBar(); markRows();
-    }
-    function renderRemList() {
-        const btn = $('f135RemBtn'), box = $('f135RemList'); if (!btn || !box) return;
-        const a = getRem();
-        btn.textContent = '⏰ Przypomnienia (' + a.length + ')';
-        const sig = remPanelOpen + '|' + a.map(x => x.caseId + x.due).join(',');
-        if (sig === lastRemSig) return;
-        lastRemSig = sig;
-        box.style.display = remPanelOpen ? 'block' : 'none';
-        box.innerHTML = a.length
-            ? a.map(x => '<div class="f135-remitem"><b>' + esc(fmtWhen(x.due)) + '</b><span>' + esc(x.caseId) + '</span><button type="button" class="f135-btn" data-f135="remopen" data-case="' + esc(x.caseId) + '">Otwórz</button><button type="button" class="f135-btn" data-f135="remdel" data-case="' + esc(x.caseId) + '" title="Usuń przypomnienie">✕</button></div>').join('')
-            : '<span style="color:var(--text-dim);">Brak przypomnień. Kliknij ⏰ przy ID sprawy w tabeli, aby dostać powiadomienie o niej w wybranym czasie.</span>';
-    }
-    function markRows() {
-        if (!isStaff()) return;
-        const byCase = new Map(getRem().map(x => [x.caseId, x]));
-        document.querySelectorAll('#adminTableBody .admin-row-cb').forEach(cb => {
-            const id = cb.dataset.id, tr = cb.closest('tr'), td = tr && tr.children[1];
-            if (!td) return;
-            td.querySelectorAll('.f135-rem-btn, .f135-rem-chip').forEach(n => n.remove());
-            const r = byCase.get(id);
-            const strong = td.querySelector('strong');
-            const html = '<button type="button" class="f135-rem-btn" data-f135="rempop" data-case="' + esc(id) + '" title="' + (r ? 'Przypomnienie ustawione na ' + esc(fmtWhen(r.due)) + ' — kliknij, aby zmienić' : 'Przypomnij mi o tej sprawie') + '">⏰</button>' + (r ? '<span class="f135-rem-chip">' + esc(fmtWhen(r.due)) + '</span>' : '');
-            if (strong) strong.insertAdjacentHTML('afterend', html); else td.insertAdjacentHTML('afterbegin', html);
-        });
-    }
-    let pop = null;
-    function closePop() { if (pop) { pop.remove(); pop = null; } }
-    function openPop(btn, caseId) {
-        closePop();
-        const has = getRem().some(x => x.caseId === caseId);
-        pop = document.createElement('div');
-        pop.className = 'f135-pop';
-        pop.innerHTML = '<h4>⏰ Przypomnij o sprawie ' + esc(caseId) + '</h4>' +
-            '<div class="g"><button type="button" data-min="30">za 30 min</button><button type="button" data-min="60">za 1 godz.</button><button type="button" data-min="240">za 4 godz.</button><button type="button" data-min="tomorrow">jutro 9:00</button></div>' +
-            '<div class="c"><input type="datetime-local" id="f135PopDt"><button type="button" data-min="custom">Ustaw</button></div>' +
-            (has ? '<button type="button" class="d" data-min="del">Usuń przypomnienie</button>' : '');
-        document.body.appendChild(pop);
-        const rc = btn.getBoundingClientRect();
-        pop.style.top = Math.min(rc.bottom + 6, window.innerHeight - pop.offsetHeight - 8) + 'px';
-        pop.style.left = Math.max(8, Math.min(rc.left, window.innerWidth - 262)) + 'px';
-        pop.dataset.case = caseId;
-    }
-    function popChoice(v) {
-        const id = pop && pop.dataset.case; if (!id) return;
-        let due = null;
-        if (v === 'del') { closePop(); return removeReminder(id); }
-        if (v === 'tomorrow') { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); due = d.getTime(); }
-        else if (v === 'custom') { const inp = $('f135PopDt'); due = inp && inp.value ? new Date(inp.value).getTime() : NaN; if (!(due > Date.now())) return alert('Wybierz termin w przyszłości.'); }
-        else due = Date.now() + Number(v) * 60000;
-        closePop(); addReminder(id, due);
-    }
-
-    function refreshBar() {
-        const bar = $('f135Bar'); if (!bar) return;
-        if (!isStaff()) { bar.style.display = 'none'; return; }
-        bar.style.display = 'block';
-        const views = getViews(), sig = views.map(v => v.n).join('\u0001');
-        if (sig !== lastViewsSig) {
-            lastViewsSig = sig;
-            $('f135Views').innerHTML = BUILTIN_VIEWS.map((v, i) => '<span class="f135-chip"><button type="button" data-f135="view" data-v="b' + i + '">' + esc(v.n) + '</button></span>').join('') +
-                views.map((v, i) => '<span class="f135-chip"><button type="button" data-f135="view" data-v="s' + i + '">' + esc(v.n) + '</button><button type="button" class="x" data-f135="delview" data-v="' + i + '" title="Usuń ten widok">×</button></span>').join('');
-        }
-        renderLoad(); renderRemList();
-    }
-
-    document.addEventListener('click', e => {
-        const t = e.target.closest ? e.target.closest('[data-f135]') : null;
-        if (pop && !(e.target.closest && e.target.closest('.f135-pop')) && !(t && t.dataset.f135 === 'rempop')) closePop();
-        if (e.target.closest && e.target.closest('.f135-pop')) { const b = e.target.closest('button[data-min]'); if (b) popChoice(b.dataset.min); return; }
-        if (!t) return;
-        const a = t.dataset.f135;
-        if (a === 'view') { const i = Number(t.dataset.v.slice(1)); const v = t.dataset.v[0] === 'b' ? BUILTIN_VIEWS[i] : getViews()[i]; if (v) applyView(v); }
-        else if (a === 'delview') { const list = getViews(); list.splice(Number(t.dataset.v), 1); lsSet(viewsKey(), list); lastViewsSig = null; refreshBar(); }
-        else if (a === 'saveview') saveCurrentView();
-        else if (a === 'remlist') { remPanelOpen = !remPanelOpen; lastRemSig = null; renderRemList(); }
-        else if (a === 'rempop') openPop(t, t.dataset.case);
-        else if (a === 'remdel') removeReminder(t.dataset.case);
-        else if (a === 'remopen') {
-            if (typeof showSection === 'function') showSection('adminSection');
-            const s = $('adminSearch'); if (s) { s.value = t.dataset.case; renderAdmin(); }
-            const w = $('incidentsListWrap'); if (w) w.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-    });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
-
-    hook('renderAdmin', () => { refreshBar(); markRows(); checkReminders(); });
-    setInterval(() => { try { checkReminders(); if (isStaff()) { lastLoadSig = null; renderLoad(); } } catch (e) { console.warn('[135] timer:', e); } }, 20000);
-
-    /* =====================================================================
-       CZĘŚĆ B — PANEL KIEROWCY (zakładka „Twoja Historia”)
-       ===================================================================== */
-    const hc = $('historyContent'), hl = $('historyList');
-    if (hc && hl) hl.insertAdjacentHTML('beforebegin',
-        '<div id="f135Hist"><div id="f135News"></div><div id="f135Pts"></div>' +
-        '<div id="f135Filter" class="f135-hfilter" style="display:none;"><input id="f135HistQ" type="text" class="search-input" autocomplete="off"><div id="f135Chips" class="chips"></div><div id="f135Count" class="f135-pn"></div></div></div>');
-
-    let histQ = '', histChip = 'ALL', liveMap = null;
-    const ownId = () => (typeof discordDriverAuth !== 'undefined' && discordDriverAuth && discordDriverAuth.id) ? String(discordDriverAuth.id) : null;
-    const seenKey = id => 'fia135_seen_' + id, pnKey = id => 'fia135_pn_' + id;
-    const firstSnapTimers = {};
-
-    function snapshotFor(id) {
-        const m = {};
-        (typeof globalIncidents !== 'undefined' ? globalIncidents : []).forEach(r => { if (String(r.discordId) === id || String(r.accusedDiscordId) === id) m['c:' + r.id] = (r.status || '') + '|' + (r.decisionData ? 'v' : ''); });
-        (typeof globalAppeals !== 'undefined' ? globalAppeals : []).forEach(a => { if (String(a.discordId) === id) m['a:' + a.appealId] = a.status || ''; });
-        return m;
-    }
-    function diffSnap(old, cur) {
-        const out = [];
-        Object.keys(cur).forEach(k => {
-            const id = k.slice(2), isA = k[0] === 'a';
-            if (!(k in old)) { out.push({ ico: '🆕', txt: (isA ? L('Nowa apelacja ', 'New appeal ') : L('Nowa sprawa ', 'New case ')) + id + (isA ? '' : ' — ' + cur[k].split('|')[0]) }); return; }
-            if (old[k] === cur[k]) return;
-            const o = old[k].split('|'), n = cur[k].split('|');
-            if (!isA && n[1] === 'v' && o[1] !== 'v') out.push({ ico: '⚖️', txt: id + ': ' + L('wydano werdykt', 'verdict issued') });
-            else out.push({ ico: '🔄', txt: id + ': ' + (o[0] || '—') + ' → ' + (n[0] || '—') });
-        });
-        return out;
-    }
-    function renderNews(id, cur) {
-        const box = $('f135News'); if (!box) return;
-        const stored = lsGet(seenKey(id), null);
-        if (!stored || !stored.m) {
-            box.innerHTML = '';
-            if (!firstSnapTimers[id]) firstSnapTimers[id] = setTimeout(() => { // pierwsza wizyta: zapisz stan po chwili, gdy dane zdążą się wczytać
-                if (!lsGet(seenKey(id), null)) lsSet(seenKey(id), { t: Date.now(), m: snapshotFor(id) });
-                firstSnapTimers[id] = null;
-            }, 2500);
-            return;
-        }
-        const diffs = diffSnap(stored.m, cur);
-        if (!diffs.length) { box.innerHTML = ''; return; }
-        box.innerHTML = '<div class="f135-card f135-news"><h4>🔔 ' + esc(L('Od Twojej ostatniej wizyty (', 'Since your last visit (')) + esc(fmtWhen(stored.t)) + ')</h4><ul>' +
-            diffs.slice(0, 8).map(d => '<li>' + d.ico + ' ' + esc(d.txt) + '</li>').join('') + '</ul>' +
-            (diffs.length > 8 ? '<small>' + esc(L('…i jeszcze ', '…and ')) + (diffs.length - 8) + esc(L(' zmian.', ' more.')) + '</small><br>' : '') +
-            '<button type="button" class="f135-btn" id="f135SeenBtn">✓ ' + esc(L('Rozumiem', 'Got it')) + '</button></div>';
-        const b = $('f135SeenBtn');
-        if (b) b.onclick = () => { const cur2 = snapshotFor(id); lsSet(seenKey(id), { t: Date.now(), m: cur2 }); renderNews(id, cur2); renderPn(id); };
-    }
-    function renderPts(id) {
-        const box = $('f135Pts'); if (!box) return;
-        box.innerHTML = '';
-        if (typeof computeDriverPenalties !== 'function') return;
-        const res = computeDriverPenalties(id);
-        const thr = (typeof seasonSettings !== 'undefined' && seasonSettings && seasonSettings.threshold) || 12;
-        const pts = res && res.found ? res.seasonPoints : 0;
-        const cls = pts >= thr ? 'bad' : (thr - pts <= 3 ? 'warn' : 'ok');
-        const since = typeof seasonSettings !== 'undefined' && seasonSettings && seasonSettings.start ? new Date(seasonSettings.start).toLocaleDateString(L('pl-PL', 'en-GB')) : null;
-        box.innerHTML = '<div class="f135-card f135-pts"><h4>⚖️ ' + esc(L('Twoje punkty karne w sezonie', 'Your penalty points this season')) + ': <b>' + pts + ' / ' + thr + '</b></h4>' +
-            '<div class="bar ' + cls + '"><i style="width:' + Math.min(100, Math.round(pts / thr * 100)) + '%"></i></div>' +
-            '<small>' + esc(pts >= thr ? L('Próg punktów osiągnięty.', 'Point threshold reached.') : L('Do progu brakuje: ', 'Points left until the threshold: ') + (thr - pts)) +
-            (res && res.found ? ' · ' + esc(L('orzeczone kary łącznie: ', 'penalties issued in total: ')) + res.penaltyIncidents.length : '') +
-            (since ? ' · ' + esc(L('sezon od ', 'season since ')) + esc(since) : '') + '</small></div>';
-    }
-    function renderPn(id) {
-        const box = $('f135News'); if (!box || typeof Notification === 'undefined') return;
-        const on = lsGet(pnKey(id), false) && Notification.permission === 'granted';
-        const div = document.createElement('div'); div.className = 'f135-pn'; div.id = 'f135Pn';
-        if (Notification.permission === 'denied') div.textContent = '🔕 ' + L('Powiadomienia przeglądarki są zablokowane w ustawieniach witryny.', 'Browser notifications are blocked in the site settings.');
-        else div.innerHTML = (on ? '🔔 ' + esc(L('Powiadomienia o zmianach w Twoich sprawach: włączone', 'Notifications about changes in your cases: on')) + ' — <a>' + esc(L('wyłącz', 'turn off')) + '</a>'
-            : '🔕 ' + esc(L('Chcesz dostawać powiadomienie przeglądarki, gdy zmieni się status Twojej sprawy?', 'Get a browser notification when your case status changes?')) + ' <a>' + esc(L('Włącz', 'Turn on')) + '</a>');
-        const a = div.querySelector('a');
-        if (a) a.onclick = () => {
-            if (on) { lsSet(pnKey(id), false); renderPn(id); return; }
-            Notification.requestPermission().then(p => { lsSet(pnKey(id), p === 'granted'); renderPn(id); });
+        const render = () => {
+            const q = ($('f136Q') ? $('f136Q').value : '').trim().toLowerCase();
+            const box = $('f136List');
+            if (!stewards.length) { box.innerHTML = '<div class="f136-empty">Lista stewardów jest niedostępna dla tego konta albo nikt nie ma uprawnienia do rozpatrywania zgłoszeń.</div>'; return; }
+            const rows = stewards.map((s, i) => ({ s, i })).filter(x => !q || x.s.nick.toLowerCase().includes(q));
+            box.innerHTML = rows.length ? rows.map(({ s, i }) => {
+                const conflicts = cases.filter(r => isParty(r, s.id)).length;
+                const isCur = single && cur && String(cur.id) === s.id;
+                const dis = isCur || (single && conflicts) || conflicts === cases.length;
+                const tag = isCur ? 'obecnie' : (conflicts ? (single ? 'strona sprawy' : 'konflikt: ' + conflicts) : '');
+                return '<button type="button" class="f136-item" data-f136="pick" data-i="' + i + '"' + (dis ? ' disabled' : '') + '><b>' + esc(s.nick) + '</b><small>' + esc(s.role) + ' · otwarte: ' + s.open + '</small>' + (tag ? '<span class="tag">' + esc(tag) + '</span>' : '') + '</button>';
+            }).join('') : '<div class="f136-empty">Brak wyników.</div>';
         };
-        const old = $('f135Pn'); if (old) old.remove();
-        box.appendChild(div);
-    }
-    function liveNotify(id, cur) {
-        if (liveMap && document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted' && lsGet(pnKey(id), false)) {
-            const d = diffSnap(liveMap, cur);
-            if (d.length) { try { new Notification(L('FIA System: zmiana w Twoich sprawach', 'FIA System: changes in your cases'), { body: d.slice(0, 3).map(x => x.ico + ' ' + x.txt).join('\n') }); } catch (e) { /* noop */ } }
-        }
-        liveMap = cur;
-    }
+        render();
+        if ($('f136Q')) { $('f136Q').addEventListener('input', render); $('f136Q').focus(); }
 
-    // — filtr i wyszukiwarka w historii —
-    function histItemInfo(it) {
-        const sp = it.querySelector('span'), id = sp ? sp.textContent.trim() : '';
-        const r = (typeof globalIncidents !== 'undefined' ? globalIncidents : []).find(x => x.id === id);
-        if (r) return { kind: 'case', status: r.status || '' };
-        const a = (typeof globalAppeals !== 'undefined' ? globalAppeals : []).find(x => x.appealId === id);
-        return a ? { kind: 'appeal', status: a.status || '' } : { kind: '?', status: '' };
-    }
-    function renderHistFilter() {
-        const wrap = $('f135Filter'); if (!wrap) return;
-        const items = [...document.querySelectorAll('#historyList .history-item')];
-        wrap.style.display = items.length > 1 ? 'block' : 'none';
-        if (items.length <= 1) return;
-        const infos = items.map(histItemInfo), counts = {};
-        infos.forEach(i => { if (i.kind === 'case') counts[i.status] = (counts[i.status] || 0) + 1; });
-        const appealN = infos.filter(i => i.kind === 'appeal').length;
-        if (histChip !== 'ALL' && histChip !== 'APPEALS' && !counts[histChip.slice(2)]) histChip = 'ALL';
-        if (histChip === 'APPEALS' && !appealN) histChip = 'ALL';
-        const chip = (key, label, n) => '<span class="f135-chip' + (histChip === key ? ' on' : '') + '"><button type="button" data-f135h="' + esc(key) + '">' + esc(label) + '<span class="n">' + n + '</span></button></span>';
-        $('f135Chips').innerHTML = chip('ALL', L('Wszystkie', 'All'), items.length) + Object.keys(counts).map(s => chip('S:' + s, s, counts[s])).join('') + (appealN ? chip('APPEALS', L('Apelacje', 'Appeals'), appealN) : '');
-        const q = $('f135HistQ');
-        q.placeholder = L('Szukaj w swojej historii (ID, tor, nick, opis…)', 'Search your history (ID, track, nick, description…)');
-        if (q.value.toLowerCase() !== histQ) q.value = histQ;
-        let shown = 0;
-        items.forEach((it, i) => {
-            const inf = infos[i];
-            let ok = histChip === 'ALL' ? true : histChip === 'APPEALS' ? inf.kind === 'appeal' : (inf.kind === 'case' && inf.status === histChip.slice(2));
-            if (ok && histQ) ok = it.textContent.toLowerCase().includes(histQ);
-            it.style.display = ok ? '' : 'none';
-            if (ok) shown++;
+        modal.addEventListener('click', async e => {
+            if (e.target === modal) return closeModal();
+            const b = e.target.closest && e.target.closest('[data-f136]'); if (!b) return;
+            if (b.dataset.f136 === 'cancel') return closeModal();
+            if (b.dataset.f136 === 'clear') return run(cases, null);
+            if (b.dataset.f136 === 'pick') return run(cases, stewards[Number(b.dataset.i)]);
         });
-        const hdr = document.querySelector('#historyList .appeal-title');
-        if (hdr) hdr.style.display = items.some((it, i) => infos[i].kind === 'appeal' && it.style.display !== 'none') ? '' : 'none';
-        $('f135Count').textContent = L('Wyświetlono ', 'Showing ') + shown + L(' z ', ' of ') + items.length;
     }
-    const q0 = $('f135HistQ');
-    if (q0) q0.addEventListener('input', () => { histQ = q0.value.trim().toLowerCase(); renderHistFilter(); });
-    document.addEventListener('click', e => {
-        const b = e.target.closest ? e.target.closest('[data-f135h]') : null;
-        if (!b) return;
-        histChip = b.dataset.f135h; renderHistFilter();
-    });
 
-    hook('fetchAndRenderHistory', discordId => {
-        renderHistFilter();
-        const id = ownId();
-        const news = $('f135News'), pts = $('f135Pts');
-        if (!id || String(discordId) !== id || !(typeof globalIncidents !== 'undefined' && globalIncidents.length)) { // cudza historia (np. steward) albo dane jeszcze niewczytane
-            if (news) news.innerHTML = ''; if (pts) pts.innerHTML = '';
-            return;
+    /* ---------- zapis ---------- */
+    async function run(cases, steward) {
+        if (!canAssign()) return;
+        const me = loggedInSteward.nick;
+        const upd = {}, restore = [], done = [];
+        let skippedConflict = 0, skippedSame = 0, reassigned = 0;
+        const ts = Date.now();
+        cases.forEach(r => {
+            const prev = r.assignedTo || null;
+            if (steward) {
+                if (isParty(r, steward.id)) { skippedConflict++; return; }
+                if (prev && String(prev.id) === steward.id) { skippedSame++; return; }
+                if (prev) reassigned++;
+            } else if (!prev) return;
+            const val = steward ? Object.assign({ id: steward.id, nick: steward.nick, ts }, noBy ? {} : { by: String(me || '').slice(0, 60) }) : null;
+            upd['incidents/' + r.id + '/assignedTo'] = val;
+            restore.push({ path: 'incidents/' + r.id + '/assignedTo', data: prev });
+            done.push({ id: r.id, prev });
+        });
+        if (!done.length) { closeModal(); return alert(steward ? 'Nic do zrobienia: wybrany steward już ma te sprawy' + (skippedConflict ? ' albo jest ich stroną.' : '.') : 'Zaznaczone sprawy nie mają przypisania.'); }
+        if (steward && reassigned && !confirm('Przepisać ' + reassigned + ' ' + (reassigned === 1 ? 'sprawę' : 'spraw') + ' z innego stewarda na: ' + steward.nick + '?')) return;
+
+        const write = () => (done.length === 1 ? database.ref(Object.keys(upd)[0]).set(upd[Object.keys(upd)[0]]) : database.ref().update(upd));
+        try {
+            try { await write(); }
+            catch (err) {
+                // Reguły bazy mogły odrzucić dodatkowe pole „by” — ponawiamy raz bez niego.
+                if (steward && !noBy && /PERMISSION_DENIED/i.test(String(err && (err.code || err.message)))) {
+                    noBy = true;
+                    Object.keys(upd).forEach(p => { if (upd[p]) delete upd[p].by; });
+                    await write();
+                } else throw err;
+            }
+        } catch (err) {
+            return alert(typeof friendlyWriteError === 'function' ? friendlyWriteError(err, 'Nie udało się zapisać przypisania') : 'Nie udało się zapisać przypisania: ' + (err && err.message));
         }
-        const cur = snapshotFor(id);
-        renderNews(id, cur);
-        renderPn(id);
-        renderPts(id);
-        liveNotify(id, cur);
+        closeModal();
+        const label = steward ? 'Przypisano sprawę stewardowi ' + steward.nick : 'Zdjęto przypisanie ze sprawy';
+        if (typeof logAction === 'function') {
+            if (done.length === 1) await logAction(me, 'VERDICT', done[0].id, label + (done[0].prev ? ' (wcześniej: ' + done[0].prev.nick + ')' : '') + '.', { items: restore });
+            else await logAction(me, 'VERDICT', 'MASOWE', (steward ? 'Masowo przypisano stewardowi ' + steward.nick : 'Masowo zdjęto przypisanie z') + ' ' + done.length + ' spraw: ' + done.map(d => d.id).join(', '), { items: restore });
+        }
+        const extra = (skippedConflict ? ' Pominięto (konflikt interesów): ' + skippedConflict + '.' : '') + (skippedSame ? ' Bez zmian: ' + skippedSame + '.' : '');
+        if (typeof showToast === 'function') showToast(steward ? '👤 Przypisano: ' + steward.nick : '👤 Zdjęto przypisanie', (done.length === 1 ? done[0].id : done.length + ' spraw') + extra);
+        document.querySelectorAll('.admin-row-cb:checked').forEach(c => { c.checked = false; });
+        if (typeof updateBulkActionsBar === 'function') updateBulkActionsBar();
+        if (typeof renderAdmin === 'function') renderAdmin();
+    }
+
+    /* ---------- przyciski w tabeli i w pasku masowym ---------- */
+    function decorate() {
+        if (!isStaff()) return;
+        const can = canAssign();
+        document.querySelectorAll('#adminTableBody .admin-row-cb').forEach(cb => {
+            const tr = cb.closest('tr'); if (!tr) return;
+            tr.querySelectorAll('.f136-assign-btn').forEach(n => n.remove());
+            const r = incidents().find(x => x.id === cb.dataset.id);
+            if (!can || !assignable(r)) return;
+            const cell = tr.lastElementChild;
+            if (cell) cell.insertAdjacentHTML('beforeend', '<button type="button" class="f136-assign-btn" data-f136="row" data-case="' + esc(r.id) + '" title="Przypisz tę sprawę wybranemu stewardowi">👤 Przypisz…</button>');
+        });
+        const btns = document.querySelector('#bulkBar .btns');
+        if (btns) {
+            let b = $('f136BulkAssign');
+            if (!b) { btns.insertAdjacentHTML('beforeend', '<button type="button" id="f136BulkAssign" data-f136="bulk" style="background:#1d4ed8;">👤 Przypisz zaznaczone…</button>'); b = $('f136BulkAssign'); }
+            b.style.display = can ? '' : 'none';
+        }
+    }
+    document.addEventListener('click', e => {
+        const t = e.target.closest ? e.target.closest('[data-f136="row"],[data-f136="bulk"]') : null;
+        if (!t) return;
+        if (t.dataset.f136 === 'row') openModal([t.dataset.case]);
+        else {
+            const ids = [...document.querySelectorAll('.admin-row-cb:checked')].map(c => c.dataset.id);
+            if (!ids.length) return alert('Zaznacz najpierw sprawy w tabeli.');
+            openModal(ids);
+        }
     });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+    /* ---------- powiadomienie dla przypisanego stewarda ---------- */
+    function notifyAssignee() {
+        if (!isStaff() || !incidents().length) return;
+        const key = 'fia136_seen_' + myKey(), stored = lsGet(key, null);
+        const first = !stored || typeof stored !== 'object';
+        const seen = first ? {} : stored, next = {};
+        incidents().forEach(r => {
+            const a = r.assignedTo;
+            if (!a || String(a.id) !== myKey() || !openStatuses().includes(r.status)) return;
+            next[r.id] = a.ts || 0;
+            if (first || seen[r.id] === next[r.id]) return;
+            if (a.by && a.by !== loggedInSteward.nick && typeof pushAdminNotification === 'function') {
+                pushAdminNotification('incident', '👤 Przypisano Ci sprawę ' + r.id, 'Przez: ' + a.by + ' · ' + (r.track || '') + (r.accusedNick ? ' · oskarżony: ' + r.accusedNick : ''), r.id);
+            }
+        });
+        lsSet(key, next); // pierwsze uruchomienie tylko zapamiętuje stan — bez zalewu powiadomień o starych przypisaniach
+    }
+
+    hook('renderAdmin', () => { decorate(); notifyAssignee(); });
 })();
 </script>
 
