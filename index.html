@@ -6835,6 +6835,24 @@ function findConcludedAppealForCase(caseId) {
     return list.sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0))[0];
 }
 
+// Czy werdykt tej sprawy został wydany w wyniku apelacji. Wtedy na karcie werdyktu (PNG / PDF) i w powiadomieniu
+// na Discordzie zamiast ogólnego „Sędzia” stoi „Apelację rozpatrzył”. Rozpoznajemy po: znaczniku
+// `isAppealVerdict` (ustawianym tylko na kopii sprawy podczas renderowania — nie trafia do bazy), po
+// previousDecisionData (zapisywanym wyłącznie przy werdykcie apelacji) albo po zakończonej apelacji sprawy.
+function isAppealVerdictReport(r) {
+    if (!r) return false;
+    if (r.isAppealVerdict) return true;
+    if (r.decisionData && r.decisionData.previousDecisionData) return true;
+    return !!(r.id && findConcludedAppealForCase(r.id));
+}
+
+// Podpis osoby, która wydała werdykt: „Sędzia” (zwykły werdykt) albo „Apelację rozpatrzył” (werdykt apelacji).
+function verdictJudgeCaption(r, lang) {
+    const pl = (lang || currentLang) === 'pl';
+    if (isAppealVerdictReport(r)) return pl ? "Apelację rozpatrzył" : "Appeal reviewed by";
+    return pl ? "Sędzia" : "Judge";
+}
+
 function appealEvidenceLabels(appeal, report, lang) {
     const pl = (lang || currentLang) === 'pl';
     const appNick = appeal && appeal.nick ? String(appeal.nick) : "";
@@ -9961,6 +9979,8 @@ async function resendVerdict(id) {
         const resendApprovedNames = (Array.isArray(d.approvedBy) ? d.approvedBy : (d.approvedBy && typeof d.approvedBy === "object" ? Object.values(d.approvedBy) : []))
             .filter(a => a && a.nick).map(a => a.nick).join(", ");
         const resendApprovedField = resendApprovedNames ? { name: currentLang === 'pl' ? "✅ Zatwierdzili" : "✅ Approved by", value: dcFieldValue(resendApprovedNames), inline: false } : null;
+        // Werdykt apelacji: kto rozpatrzył apelację — jak przy pierwszym wysłaniu (pole tekstowe pod kartą PNG).
+        const resendAppealReviewerField = isAppealVerdict ? { name: currentLang === 'pl' ? "⚖️ Apelację rozpatrzył" : "⚖️ Appeal reviewed by", value: dcFieldValue(d.judge), inline: false } : null;
         const embed = {
             title: t.embedTitle, color: 3447003,
             fields: [
@@ -9975,14 +9995,14 @@ async function resendVerdict(id) {
                 ...extraDecisionEmbedFields(d.extraDecisions),
                 ...verdictCustomEmbedFields(d),
                 { name: t.fieldDetails, value: `\`\`\`text\n${dcFieldValue(d.verdictDetails, 1000)}\n\`\`\``, inline: false },
-                { name: t.fieldJudge, value: dcFieldValue(d.judge), inline: false }
+                resendAppealReviewerField || { name: t.fieldJudge, value: dcFieldValue(d.judge), inline: false }
             ].concat(resendApprovedField ? [resendApprovedField] : []),
             timestamp: new Date().toISOString()
         };
 
         // Ta sama wizualna karta PNG co przy pierwszym wysłaniu werdyktu (i przycisku „Pobierz jako PNG”).
         const resendPng = await renderVerdictPngForDiscord(
-            Object.assign({}, report, { id: id, fiaId: report.fiaId || id }),
+            Object.assign({}, report, { id: id, fiaId: report.fiaId || id, isAppealVerdict: isAppealVerdict }),
             id
         );
 
@@ -9993,7 +10013,7 @@ async function resendVerdict(id) {
         if (resendPng) {
             const pngEmbed = {
                 title: t.embedTitle, color: 3447003,
-                fields: resendEvidenceFields.concat(resendApprovedField ? [resendApprovedField] : []),
+                fields: resendEvidenceFields.concat(resendAppealReviewerField ? [resendAppealReviewerField] : []).concat(resendApprovedField ? [resendApprovedField] : []),
                 image: { url: `attachment://${resendPng.filename}` },
                 timestamp: new Date().toISOString()
             };
@@ -10067,6 +10087,10 @@ async function updateStatus(id, newStatus) {
         fields: [{ name: "🆔 ID Zgłoszenia", value: `\`${item.id}\``, inline: true }, { name: "🏁 Split", value: item.split || "—", inline: true }, { name: "👤 Kierowca", value: `${item.nick || "Nieznany"} (<@${item.discordId}>)`, inline: true }],
         timestamp: new Date().toISOString()
     };
+    // Odrzucone zgłoszenie: pokaż, który steward podjął decyzję (ta sama logika co tytuł/opis embeda wyżej).
+    if (newStatus !== "Przyjęte") {
+        embed.fields.push({ name: currentLang === 'pl' ? "🛑 Odrzucił" : "🛑 Rejected by", value: dcFieldValue(stewardNameUS), inline: true });
+    }
     try {
         await postWebhook(DECISION_WEBHOOK, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: `<@${item.discordId}>`, embeds: [embed] }) });
     } catch(e) { console.error(e); }
@@ -10098,11 +10122,25 @@ async function acceptAppeal(appealId, caseId, discordId) {
             { name: "🆔 ID Zgłoszenia", value: `\`${caseId}\``, inline: true },
             { name: "🏁 Split", value: (relatedReportAcc && relatedReportAcc.split) ? relatedReportAcc.split : "—", inline: true },
             { name: "⚖️ ID Apelacji", value: `\`${appealId}\``, inline: true },
-            { name: isPl ? "👤 Kierowca" : "👤 Driver", value: `${appellantNick} (<@${discordId}>)`, inline: false }
+            { name: isPl ? "👤 Kierowca" : "👤 Driver", value: `${appellantNick} (<@${discordId}>)`, inline: false },
+            { name: isPl ? "✅ Przyjął" : "✅ Approved by", value: dcFieldValue(stewardName), inline: true }
         ], timestamp: new Date().toISOString()
     };
     try { await postWebhook(DECISION_WEBHOOK, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: `<@${discordId}>`, embeds: [embed] }) }); } catch(e) { console.error(e); }
     alert(`Apelacja ${appealId} rozpatrzona pomyślnie.`);
+}
+
+// Kto rozpatrzył apelację (przyjął albo odrzucił) — nick stewarda z Dziennika Akcji. Wpisy zapisują
+// acceptAppeal („Zaakceptowano apelację <ID> i…”) oraz rejectAppeal („Odrzucono apelację <ID>.”), więc
+// ponowne wysłanie powiadomienia pokazuje właściwą osobę bez żadnych zmian w schemacie bazy. Końcówka
+// prefiksu (spacja / kropka) odróżnia np. AP-1 od AP-10. globalLogs jest posortowane od najnowszych,
+// więc wygrywa ostatnia decyzja. Zwraca "" gdy wpisu brak (np. log wyczyszczony) — wtedy pole po prostu
+// się nie pojawia.
+function getAppealDeciderFromLogs(appealId, caseId, accepted) {
+    if (!appealId || !Array.isArray(globalLogs)) return "";
+    const prefix = accepted ? `Zaakceptowano apelację ${appealId} ` : `Odrzucono apelację ${appealId}.`;
+    const entry = globalLogs.find(l => l.category === "APPEAL" && l.targetId === caseId && typeof l.details === "string" && l.details.startsWith(prefix));
+    return (entry && entry.steward) ? String(entry.steward) : "";
 }
 
 async function rejectAppeal(appealId, caseId, discordId) {
@@ -10135,7 +10173,8 @@ async function rejectAppeal(appealId, caseId, discordId) {
             { name: "⚖️ ID Apelacji", value: `\`${appealId}\``, inline: true },
             { name: isPl ? "👤 Kierowca" : "👤 Driver", value: `${appellantNick} (<@${discordId}>)`, inline: false },
             { name: isPl ? "📢 Status Apelacji" : "📢 Appeal Status", value: `**${isPl ? "WERDYKT PODTRZYMANY" : "VERDICT MAINTAINED"}**`, inline: true },
-            { name: isPl ? "💬 Uzasadnienie" : "💬 Reason", value: reason, inline: false }
+            { name: isPl ? "🛑 Odrzucił" : "🛑 Rejected by", value: dcFieldValue(stewardName), inline: true },
+            { name: isPl ? "💬 Uzasadnienie" : "💬 Reason", value: dcFieldValue(reason), inline: false }
         ], timestamp: new Date().toISOString()
     };
     try { await postWebhook(DECISION_WEBHOOK, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: `<@${discordId}>`, embeds: [embed] }) }); } catch(e) { console.error("Błąd wysyłania webhooka:", e); }
@@ -10524,6 +10563,8 @@ async function resendAppealVerdict(appealId) {
             const splitValue = (relatedReportResend && relatedReportResend.split) ? relatedReportResend.split : "—";
             let embed;
             if (appeal.status === "Przyjęte") {
+                // Kto przyjął — odczytany z Dziennika Akcji (tak samo jak przy pierwszym wysłaniu); bez wpisu pole znika.
+                const approverName = getAppealDeciderFromLogs(appealId, appeal.caseId, true);
                 embed = {
                     title: isPl ? "⚖️ APELACJA PRZYJĘTA" : "⚖️ APPEAL APPROVED", color: 10540247,
                     description: isPl ? `Decyzja sędziowska została zmieniona w wyniku apelacji **${appealId}** dla sprawy **${appeal.caseId}**.` : `The decision has been modified following appeal **${appealId}** for case **${appeal.caseId}**.`,
@@ -10531,10 +10572,13 @@ async function resendAppealVerdict(appealId) {
                         { name: "🆔 ID Zgłoszenia", value: `\`${appeal.caseId}\``, inline: true },
                         { name: "🏁 Split", value: splitValue, inline: true },
                         { name: "⚖️ ID Apelacji", value: `\`${appealId}\``, inline: true },
-                        { name: isPl ? "👤 Kierowca" : "👤 Driver", value: `${appellantNick} (<@${appeal.discordId}>)`, inline: false }
+                        { name: isPl ? "👤 Kierowca" : "👤 Driver", value: `${appellantNick} (<@${appeal.discordId}>)`, inline: false },
+                        ...(approverName ? [{ name: isPl ? "✅ Przyjął" : "✅ Approved by", value: dcFieldValue(approverName), inline: true }] : [])
                     ], timestamp: new Date().toISOString()
                 };
             } else {
+                // Kto odrzucił — odczytany z Dziennika Akcji (tak samo jak przy pierwszym wysłaniu); bez wpisu pole znika.
+                const rejecterName = getAppealDeciderFromLogs(appealId, appeal.caseId, false);
                 embed = {
                     title: isPl ? "❌ APELACJA ODRZUCONA" : "❌ APPEAL DISMISSED", color: 10040084,
                     fields: [
@@ -10543,6 +10587,7 @@ async function resendAppealVerdict(appealId) {
                         { name: "⚖️ ID Apelacji", value: `\`${appealId}\``, inline: true },
                         { name: isPl ? "👤 Kierowca" : "👤 Driver", value: `${appellantNick} (<@${appeal.discordId}>)`, inline: false },
                         { name: isPl ? "📢 Status Apelacji" : "📢 Appeal Status", value: `**${isPl ? "WERDYKT PODTRZYMANY" : "VERDICT MAINTAINED"}**`, inline: true },
+                        ...(rejecterName ? [{ name: isPl ? "🛑 Odrzucił" : "🛑 Rejected by", value: dcFieldValue(rejecterName), inline: true }] : []),
                         { name: isPl ? "💬 Uzasadnienie" : "💬 Reason", value: dcFieldValue(appeal.rejectReason || (isPl ? "Brak podanego uzasadnienia." : "No reason provided.")), inline: false }
                     ], timestamp: new Date().toISOString()
                 };
@@ -10965,6 +11010,8 @@ async function publishVerdict(draft) {
     const reporterDiscordId = mainReport && mainReport.discordId ? mainReport.discordId : null;
     const winnerFieldValue = noOneGuilty ? t.noOneGuiltyText : `${winnerNick || unknownLabel} (<@${accusedId}>)`;
     const approvedField = approvedNames ? { name: currentLang === 'pl' ? "✅ Zatwierdzili" : "✅ Approved by", value: dcFieldValue(approvedNames), inline: false } : null;
+    // Werdykt apelacji: kto rozpatrzył apelację widać też jako tekst pod kartą PNG (sam obrazek nie jest wyszukiwalny).
+    const appealReviewerField = isAppealVerdict ? { name: currentLang === 'pl' ? "⚖️ Apelację rozpatrzył" : "⚖️ Appeal reviewed by", value: dcFieldValue(judge), inline: false } : null;
     const embed = {
         title: t.embedTitle, color: 3447003,
         fields: [
@@ -10979,7 +11026,7 @@ async function publishVerdict(draft) {
             ...extraDecisionEmbedFields(extraDecisions),
             ...verdictCustomEmbedFields(decisionDataToSave),
             { name: t.fieldDetails, value: `\`\`\`text\n${dcFieldValue(verdictDetails, 1000)}\n\`\`\``, inline: false },
-            { name: t.fieldJudge, value: dcFieldValue(judge), inline: false }
+            appealReviewerField || { name: t.fieldJudge, value: dcFieldValue(judge), inline: false }
         ].concat(approvedField ? [approvedField] : []),
         timestamp: new Date().toISOString()
     };
@@ -10990,7 +11037,8 @@ async function publishVerdict(draft) {
     const reportForPng = Object.assign({}, mainReport, {
         id: originalCaseId,
         fiaId: (mainReport && mainReport.fiaId) || originalCaseId,
-        decisionData: decisionDataToSave
+        decisionData: decisionDataToSave,
+        isAppealVerdict: isAppealVerdict // tylko do renderowania karty — nie zapisujemy tego w bazie
     });
     const verdictPng = await renderVerdictPngForDiscord(reportForPng, originalCaseId);
     const verdictPngBlob = verdictPng ? verdictPng.blob : null;
@@ -11005,7 +11053,7 @@ async function publishVerdict(draft) {
         if (verdictPngBlob) {
             const pngEmbed = {
                 title: t.embedTitle, color: 3447003,
-                fields: evidenceFields.concat(approvedField ? [approvedField] : []),
+                fields: evidenceFields.concat(appealReviewerField ? [appealReviewerField] : []).concat(approvedField ? [approvedField] : []),
                 image: { url: `attachment://${verdictPngFilename}` },
                 timestamp: new Date().toISOString()
             };
@@ -11689,7 +11737,7 @@ function buildVerdictPngHtml(r) {
         </div>
 
         <div style="display:flex; justify-content:space-between; align-items:center; padding:16px 36px; background:#0a0d16; border-top:1px solid #1f2937; font-size:11px; color:#6b7280;">
-          <div>Sędzia prowadzący: <strong style="color:#e8eaf0;">${escapeHtml(d.judge || "—")}</strong>${approvedNames ? `<br>Zatwierdzili: <strong style="color:#10b981;">${escapeHtml(approvedNames)}</strong>` : ""}</div>
+          <div>${isAppealVerdictReport(r) ? "Apelację rozpatrzył" : "Sędzia prowadzący"}: <strong style="color:#e8eaf0;">${escapeHtml(d.judge || "—")}</strong>${approvedNames ? `<br>Zatwierdzili: <strong style="color:#10b981;">${escapeHtml(approvedNames)}</strong>` : ""}</div>
           <div>Wydano: ${escapeHtml(issuedDate)}</div>
         </div>
       </div>
@@ -38685,7 +38733,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         fill(C.night);
         for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (qr.isDark(i, j)) doc.rect(qx + j * cell, qy + i * cell, cell + 0.02, cell + 0.02, 'F');
         const leftW = qx - M - 12, half = leftW / 2;
-        label(L('Sędzia', 'Judge'), M + 6, VY + 8);
+        label(L(verdictJudgeCaption(r, 'pl'), verdictJudgeCaption(r, 'en')), M + 6, VY + 8);
         put(fit(d.judge || '—', 'bold', 12, 8, half - 5, 2), 'bold', C.ink, M + 6, VY + 14.5);
         if (approved(d)) {
             label(L('Zatwierdzili', 'Approved by'), M + 6 + half, VY + 8);
@@ -39027,7 +39075,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         y += timeH + gap;
 
         panel(X2, y, RW, offH);
-        label(L('Sędzia', 'Judge'), X2 + 26, y + 36, mute, 'left', 15);
+        label(L(verdictJudgeCaption(r, 'pl'), verdictJudgeCaption(r, 'en')), X2 + 26, y + 36, mute, 'left', 15);
         const jh = Math.max(52, judgeF.h + 18);
         monogram(d.judge || '—', X2 + 48, y + 52 + jh / 2, 22, true);
         put(judgeF, X2 + 82, y + 52 + (jh - judgeF.h) / 2, white);
