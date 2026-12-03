@@ -9383,6 +9383,7 @@ function renderAdmin() {
 
     let cAll = 0, cPending = 0, cAccepted = 0, cRejected = 0;
     globalIncidents.forEach(r => {
+        if (typeof window.fiaListHidden === "function" && window.fiaListHidden(r)) return;   // zgłoszenia z wydanym werdyktem — ukryte dla części stewardów (Rozbudowa 141)
         cAll++;
         if (r.status === "Oczekuje") cPending++;
         if (r.status === "Przyjęte") cAccepted++;
@@ -9419,7 +9420,7 @@ function renderAdmin() {
         if (btn) btn.style.display = canManageSettings ? "" : "none";
     });
 
-    const sortedIncidents = [...globalIncidents].sort((a, b) => {
+    const sortedIncidents = globalIncidents.filter(r => !(typeof window.fiaListHidden === "function" && window.fiaListHidden(r))).sort((a, b) => {
         const va = getAdminSortValue(a, adminSortColumn);
         const vb = getAdminSortValue(b, adminSortColumn);
         let cmp = (typeof va === "number" && typeof vb === "number") ? (va - vb) : String(va).localeCompare(String(vb), "pl");
@@ -25844,6 +25845,12 @@ wrapAfter("renderAdminChatBox", () => render(false));
        • powiadomienia „Nowe zgłoszenie” / „Nowa apelacja” dostają tylko osoby z prawem przypisywania,
        • akcje na ukrytej sprawie (także po ręcznym wpisaniu jej numeru, np. werdykt z panelu) są blokowane,
        • kierowcy i ich widoki nie zmieniają się; to jest ukrycie po stronie strony (dane stewardów i tak są jawne dla personelu).
+     DRUGA REGUŁA — sprawy PO WERDYKCIE widzą w panelu tylko ROOT / Główny Steward oraz stewardowie z uprawnieniem ASSIGN lub
+     ASSIGN-APP; dla pozostałych znikają z tabel i liczników (przypisany sędzia, który wydał werdykt, też ich już nie widzi):
+       • zgłoszenia ze statusem „Werdykt wydany”,
+       • apelacje ze statusem „Podtrzymany” (też „Podtrzymana”), „Zakończona” albo „Odrzucona”.
+     Zgłoszenia „W apelacji” oraz apelacje „Nowa” i „Przyjęte” zostają widoczne. Dane sprawy nadal są dostępne dla widocznych
+     apelacji (ukrywamy tylko wiersze w tabeli zgłoszeń i liczniki).
      Wyłącznik awaryjny: w konsoli window.FIA_HIDE_UNASSIGNED = false (do odświeżenia). Cały blok można usunąć.
      ============================================================ -->
 <style>
@@ -25882,36 +25889,49 @@ wrapAfter("renderAdminChatBox", () => render(false));
     const appealHidden = (a, caseList) => on() && isStaff() && !seesAllAppeals() && !!a && appealOpen(a) && !appealAssignee(a, caseList);
     window.fiaUnassignedHidden = { incident: incidentHidden, appeal: a => appealHidden(a) };
 
+    // Sprawy z wydanym werdyktem: widzą tylko ROOT / Główny Steward i osoby z ASSIGN lub ASSIGN-APP.
+    const verdictSeen = () => top() || perm('assign_cases') || perm('assign_appeals');
+    const incidentVerdictHidden = r => on() && isStaff() && !verdictSeen() && !!r && r.status === 'Werdykt wydany';
+    const RESULT_APPEAL = ['podtrzymany', 'podtrzymana', 'zakończona', 'zakonczona', 'odrzucona', 'odrzucone', 'odrzucony'];
+    const appealVerdictHidden = a => on() && isStaff() && !verdictSeen() && !!a && RESULT_APPEAL.includes(norm(a.status));
+    window.fiaListHidden = incidentVerdictHidden;   // używa go renderAdmin przy tabeli zgłoszeń i licznikach
+
     /* ---------- 1. ukrycie na listach (panel, liczniki, czat stewarda) ---------- */
-    function withVisible(name, after) {
+    // Zgłoszenia z wydanym werdyktem NIE są wycinane z globalIncidents podczas rysowania panelu (wiersze apelacji
+    // pobierają z nich dane sprawy) — tabelę zgłoszeń i liczniki obsługuje fiaListHidden w renderAdmin.
+    // Apelacje po rozpatrzeniu (Podtrzymany / Zakończona / Odrzucona) znikają z listy apelacji; lista czatu pomija jedne i drugie.
+    function withVisible(name, after, hideVerdictIncidents) {
         const base = window[name];
         if (typeof base !== 'function') { console.warn('[141] brak funkcji', name); return; }
         window[name] = function () {
-            if (!on() || !isStaff()) { const out = base.apply(this, arguments); try { if (after) after(0, 0); } catch (e) { /* noop */ } return out; }
+            if (!on() || !isStaff()) { const out = base.apply(this, arguments); try { if (after) after(0, 0, 0, 0); } catch (e) { /* noop */ } return out; }
             const gi = globalIncidents, ga = globalAppeals;
-            const vi = gi.filter(r => !incidentHidden(r)), va = ga.filter(a => !appealHidden(a, gi));
+            const vi = gi.filter(r => !incidentHidden(r) && !(hideVerdictIncidents && incidentVerdictHidden(r)));
+            const va = ga.filter(a => !appealHidden(a, gi) && !appealVerdictHidden(a));
+            const counts = [gi.filter(incidentHidden).length, ga.filter(a => appealHidden(a, gi)).length, gi.filter(incidentVerdictHidden).length, ga.filter(appealVerdictHidden).length];
             globalIncidents = vi; globalAppeals = va;
             try { return base.apply(this, arguments); }
             finally {
                 globalIncidents = gi; globalAppeals = ga;
-                try { if (after) after(gi.length - vi.length, ga.length - va.length); } catch (e) { console.warn('[141] ' + name + ':', e); }
+                try { if (after) after.apply(null, counts); } catch (e) { console.warn('[141] ' + name + ':', e); }
             }
         };
     }
-    function note(hi, ha) {
+    function note(hi, ha, hv, hav) {
         const wrap = $('incidentsListWrap');
         if (!wrap || !wrap.parentNode) return;
         let box = $('f141Note');
         if (!box) { box = document.createElement('div'); box.id = 'f141Note'; wrap.parentNode.insertBefore(box, wrap); }
-        if (!hi && !ha) { box.style.display = 'none'; box.innerHTML = ''; return; }
-        const parts = [];
-        if (hi) parts.push('zgłoszeń: <b>' + hi + '</b>');
-        if (ha) parts.push('apelacji: <b>' + ha + '</b>');
-        box.innerHTML = '🔒 Nieprzypisane sprawy są ukryte (' + parts.join(', ') + '). Pojawią się tutaj, gdy zostaną przypisane do sędziego — przypisuje je Główny Steward, ROOT albo osoba z uprawnieniem ASSIGN / ASSIGN-APP.';
+        if (!hi && !ha && !hv && !hav) { box.style.display = 'none'; box.innerHTML = ''; return; }
+        const cnt = (x, y) => [x ? 'zgłoszeń: <b>' + x + '</b>' : '', y ? 'apelacji: <b>' + y + '</b>' : ''].filter(Boolean).join(', ');
+        const lines = [];
+        if (hi || ha) lines.push('🔒 Nieprzypisane sprawy są ukryte (' + cnt(hi, ha) + '). Pojawią się tutaj, gdy zostaną przypisane do sędziego — przypisuje je Główny Steward, ROOT albo osoba z uprawnieniem ASSIGN / ASSIGN-APP.');
+        if (hv || hav) lines.push('🔒 Sprawy po werdykcie są ukryte (zgłoszenia z wydanym werdyktem, apelacje: Podtrzymany / Zakończona / Odrzucona; ' + cnt(hv, hav) + ') — widzą je tylko ROOT / Główny Steward i osoby z uprawnieniem ASSIGN lub ASSIGN-APP.');
+        box.innerHTML = lines.join('<br>');
         box.style.display = 'block';
     }
-    withVisible('renderAdmin', note);
-    withVisible('updateChatCaseSelect');
+    withVisible('renderAdmin', note, false);
+    withVisible('updateChatCaseSelect', null, true);
 
     /* ---------- 2. powiadomienia o nowych sprawach tylko dla osób z prawem przypisywania ---------- */
     const basePush = window.pushAdminNotification;
