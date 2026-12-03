@@ -9569,6 +9569,12 @@ function renderAdmin() {
                 `;
             }
 
+            // Kto rozpatrzył apelację (przyjął / odrzucił / wydał werdykt) — widoczne pod statusem.
+            const appHandler = getAppealHandlerInfo(a, relatedCaseForAppeal);
+            const appHandlerHtml = appHandler
+                ? `<div style="font-size:11px; line-height:1.45; color:var(--text-dim); margin:0 0 8px;">${escapeHtml(appHandler.label)}: <strong style="color:var(--text);">${escapeHtml(appHandler.name)}</strong>${appHandler.ts ? `<br><span style="font-size:10px;">${escapeHtml(formatTimestamp(appHandler.ts))}</span>` : ""}</div>`
+                : "";
+
             let appActionsHtml = "";
             if (perms.review_appeals || isRoot) {
                 appActionsHtml += `
@@ -9595,6 +9601,7 @@ function renderAdmin() {
                 <td>${renderAppealEvidencePairHtml(a, relatedCaseForAppeal, t.evidenceBtn)}</td>
                 <td>
                     <span style="background:${escapeHtml(appBadgeBg)}; color:#000; font-weight:bold; padding:2px 6px; border-radius:4px; display:inline-block; margin-bottom:6px; font-size:11px;">${escapeHtml(appStatusText)}</span>
+                    ${appHandlerHtml}
                     <div class="action-btns">
                         ${appActionsHtml}
                     </div>
@@ -10103,13 +10110,15 @@ async function acceptAppeal(appealId, caseId, discordId) {
     updates[`appeals/${appealId}/status`] = "Przyjęte";
     updates[`incidents/${caseId}/status`] = "Przyjęte";
     await database.ref().update(updates);
-    
+    await saveAppealHandler(appealId);
+
     const stewardName = loggedInSteward ? loggedInSteward.nick : "System";
     const restoreItemsAcc = [
         { path: `appeals/${appealId}/status`, data: oldAppeal ? (oldAppeal.status || null) : null },
         { path: `incidents/${caseId}/status`, data: oldReport ? (oldReport.status || null) : null }
     ];
     await logAction(stewardName, "APPEAL", caseId, `Zaakceptowano apelację ${appealId} i zmieniono pierwotną decyzję.`, { items: restoreItemsAcc });
+    if (isAdminAuthenticated) { try { renderAdmin(); } catch (e) { console.warn(e); } } // odśwież tabelę — wpis w dzienniku już istnieje
 
     const isPl = (currentLang === 'pl');
     const appealObj = globalAppeals.find(a => a.appealId === appealId);
@@ -10130,17 +10139,57 @@ async function acceptAppeal(appealId, caseId, discordId) {
     alert(`Apelacja ${appealId} rozpatrzona pomyślnie.`);
 }
 
-// Kto rozpatrzył apelację (przyjął albo odrzucił) — nick stewarda z Dziennika Akcji. Wpisy zapisują
-// acceptAppeal („Zaakceptowano apelację <ID> i…”) oraz rejectAppeal („Odrzucono apelację <ID>.”), więc
-// ponowne wysłanie powiadomienia pokazuje właściwą osobę bez żadnych zmian w schemacie bazy. Końcówka
-// prefiksu (spacja / kropka) odróżnia np. AP-1 od AP-10. globalLogs jest posortowane od najnowszych,
-// więc wygrywa ostatnia decyzja. Zwraca "" gdy wpisu brak (np. log wyczyszczony) — wtedy pole po prostu
-// się nie pojawia.
-function getAppealDeciderFromLogs(appealId, caseId, accepted) {
-    if (!appealId || !Array.isArray(globalLogs)) return "";
+// Wpis z Dziennika Akcji o decyzji w apelacji (przyjęcie / odrzucenie). Wpisy zapisują acceptAppeal
+// („Zaakceptowano apelację <ID> i…”) oraz rejectAppeal („Odrzucono apelację <ID>.”). Końcówka prefiksu
+// (spacja / kropka) odróżnia np. AP-1 od AP-10. globalLogs jest posortowane od najnowszych, więc wygrywa
+// ostatnia decyzja. Zwraca null, gdy wpisu brak (np. dziennik został wyczyszczony).
+function getAppealDeciderLogEntry(appealId, caseId, accepted) {
+    if (!appealId || !Array.isArray(globalLogs)) return null;
     const prefix = accepted ? `Zaakceptowano apelację ${appealId} ` : `Odrzucono apelację ${appealId}.`;
-    const entry = globalLogs.find(l => l.category === "APPEAL" && l.targetId === caseId && typeof l.details === "string" && l.details.startsWith(prefix));
+    return globalLogs.find(l => l.category === "APPEAL" && l.targetId === caseId && typeof l.details === "string" && l.details.startsWith(prefix)) || null;
+}
+
+// Nick stewarda, który przyjął / odrzucił apelację (z Dziennika Akcji). Zwraca "" gdy wpisu brak —
+// wtedy pole „Odrzucił” / „Przyjął” po prostu się nie pojawia.
+function getAppealDeciderFromLogs(appealId, caseId, accepted) {
+    const entry = getAppealDeciderLogEntry(appealId, caseId, accepted);
     return (entry && entry.steward) ? String(entry.steward) : "";
+}
+
+// Kto rozpatrzył apelację i kiedy — do wiersza w tabeli apelacji. Źródła po kolei: nick zapisany przy
+// decyzji (handledBy / handledAt), a dla starszych apelacji wpis w Dzienniku Akcji; apelacja zakończona
+// pełnym werdyktem — sędzia z werdyktu. Zwraca { label, name, ts } albo null (apelacja jeszcze nierozpatrzona
+// lub brak danych).
+function getAppealHandlerInfo(a, relatedCase) {
+    if (!a) return null;
+    const st = a.status;
+    if (st === "Zakończona") {
+        const d = relatedCase && relatedCase.decisionData;
+        return (d && d.judge) ? { label: "Rozpatrzył", name: String(d.judge), ts: d.issuedAt || null } : null;
+    }
+    const accepted = st === "Przyjęte";
+    const rejected = st === "Podtrzymany" || st === "Podtrzymana";
+    if (!accepted && !rejected) return null;
+    let name = a.handledBy ? String(a.handledBy) : "";
+    let ts = a.handledAt ? Number(a.handledAt) : null;
+    if (!name) {
+        const entry = getAppealDeciderLogEntry(a.appealId || a.id, a.caseId, accepted);
+        if (entry && entry.steward) { name = String(entry.steward); ts = Number(entry.timestamp) || null; }
+    }
+    return name ? { label: accepted ? "Przyjął" : "Odrzucił", name, ts } : null;
+}
+
+// Zapis „kto rozpatrzył” przy szybkiej decyzji (Przyjmij / Odrzuć). Osobny zapis w try/catch — gdyby reguły
+// bazy nie dopuszczały nowych pól, sama decyzja i tak przechodzi, a tabela odczyta nick z Dziennika Akcji.
+async function saveAppealHandler(appealId) {
+    try {
+        await database.ref("appeals/" + appealId).update({
+            handledBy: loggedInSteward ? loggedInSteward.nick : "System",
+            handledAt: Date.now()
+        });
+    } catch (err) {
+        console.warn("Nie udało się zapisać, kto rozpatrzył apelację (reguły bazy?) — tabela użyje Dziennika Akcji:", err && err.message);
+    }
 }
 
 async function rejectAppeal(appealId, caseId, discordId) {
@@ -10152,7 +10201,8 @@ async function rejectAppeal(appealId, caseId, discordId) {
     updates[`appeals/${appealId}/rejectReason`] = reason;
     updates[`incidents/${caseId}/status`] = "Werdykt wydany";
     await database.ref().update(updates);
-    
+    await saveAppealHandler(appealId);
+
     const stewardName = loggedInSteward ? loggedInSteward.nick : "System";
     const restoreItemsRej = [
         { path: `appeals/${appealId}/status`, data: oldAppealRej ? (oldAppealRej.status || null) : null },
@@ -10160,6 +10210,7 @@ async function rejectAppeal(appealId, caseId, discordId) {
         { path: `incidents/${caseId}/status`, data: oldReportRej ? (oldReportRej.status || null) : null }
     ];
     await logAction(stewardName, "APPEAL", caseId, `Odrzucono apelację ${appealId}. Podtrzymano pierwotny werdykt sędziowski. Uzasadnienie: ${reason}`, { items: restoreItemsRej });
+    if (isAdminAuthenticated) { try { renderAdmin(); } catch (e) { console.warn(e); } } // odśwież tabelę — wpis w dzienniku już istnieje
 
     const isPl = (currentLang === 'pl');
     const appealObj = globalAppeals.find(a => a.appealId === appealId);
@@ -10564,7 +10615,7 @@ async function resendAppealVerdict(appealId) {
             let embed;
             if (appeal.status === "Przyjęte") {
                 // Kto przyjął — odczytany z Dziennika Akcji (tak samo jak przy pierwszym wysłaniu); bez wpisu pole znika.
-                const approverName = getAppealDeciderFromLogs(appealId, appeal.caseId, true);
+                const approverName = appeal.handledBy || getAppealDeciderFromLogs(appealId, appeal.caseId, true);
                 embed = {
                     title: isPl ? "⚖️ APELACJA PRZYJĘTA" : "⚖️ APPEAL APPROVED", color: 10540247,
                     description: isPl ? `Decyzja sędziowska została zmieniona w wyniku apelacji **${appealId}** dla sprawy **${appeal.caseId}**.` : `The decision has been modified following appeal **${appealId}** for case **${appeal.caseId}**.`,
@@ -10578,7 +10629,7 @@ async function resendAppealVerdict(appealId) {
                 };
             } else {
                 // Kto odrzucił — odczytany z Dziennika Akcji (tak samo jak przy pierwszym wysłaniu); bez wpisu pole znika.
-                const rejecterName = getAppealDeciderFromLogs(appealId, appeal.caseId, false);
+                const rejecterName = appeal.handledBy || getAppealDeciderFromLogs(appealId, appeal.caseId, false);
                 embed = {
                     title: isPl ? "❌ APELACJA ODRZUCONA" : "❌ APPEAL DISMISSED", color: 10040084,
                     fields: [
