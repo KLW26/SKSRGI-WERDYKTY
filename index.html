@@ -24926,6 +24926,8 @@ wrapAfter("renderAdminChatBox", () => render(false));
         document.querySelectorAll('.admin-row-cb:checked').forEach(c => { c.checked = false; });
         if (typeof updateBulkActionsBar === 'function') updateBulkActionsBar();
         if (typeof renderAdmin === 'function') renderAdmin();
+        // PV dla przypisanego stewarda (Rozbudowa 139) — opcjonalne i bez czekania; brak bloku 139 = brak PV.
+        try { if (steward && typeof window.fiaAssignDm === 'function') window.fiaAssignDm({ kind: 'incident', caseIds: done.map(d => d.id), steward }); } catch (e) { console.warn('[136] PV:', e); }
         if (typeof logAction === 'function') {
             const note = forced ? ' [mimo konfliktu interesów]' : '';
             if (done.length === 1) await logAction(me, 'VERDICT', done[0].id, label + (done[0].prev ? ' (wcześniej: ' + done[0].prev.nick + ')' : '') + note + '.', { items: restore });
@@ -25467,6 +25469,8 @@ wrapAfter("renderAdminChatBox", () => render(false));
         closeModal();
         if (typeof showToast === 'function') showToast(steward ? '✅ Przypisano: ' + steward.nick : '✅ Zdjęto przypisanie', a.appealId + ' · sprawa ' + a.caseId);
         if (typeof renderAdmin === 'function') renderAdmin();
+        // PV dla przypisanego stewarda (Rozbudowa 139) — opcjonalne i bez czekania; brak bloku 139 = brak PV.
+        try { if (steward && typeof window.fiaAssignDm === 'function') window.fiaAssignDm({ kind: 'appeal', appealId: a.appealId, caseIds: [a.caseId], steward }); } catch (e) { console.warn('[138] PV:', e); }
         if (typeof logAction === 'function') {
             const text = steward ? 'Przypisano apelację ' + a.appealId + ' stewardowi ' + steward.nick + (prev ? ' (wcześniej: ' + prev.nick + ')' : '') + '.' : (selfRelease ? 'Zwolniono apelację ' + a.appealId + ' (rezygnacja przypisanego stewarda).' : 'Zdjęto przypisanie z apelacji ' + a.appealId + '.');
             await logAction(me, 'APPEAL', a.caseId, text, { items: [{ path, data: prev }] });
@@ -25630,6 +25634,82 @@ wrapAfter("renderAdminChatBox", () => render(false));
     hook('renderAdmin', () => { decorate(); renderInfo(); notifyAssignee(); });
     hook('transferToVerdictPanel', renderInfo);
     hook('transferAppealToVerdict', renderInfo);
+})();
+</script>
+
+<!-- ============================================================
+     ROZBUDOWA 139 — PV na Discordzie dla przypisanego stewarda
+     Po zapisaniu przypisania zgłoszenia / apelacji (Rozbudowa 136 i 138) strona prosi Workera „fia-guard”
+     (POST /assign/dm) o prywatną wiadomość od bota ligi do przypisanego stewarda. Treść PV buduje Worker
+     z danych w bazie, a przed wysłaniem sprawdza, że to przypisanie naprawdę istnieje — strona nie podaje
+     tekstu. Zdjęcie przypisania i przypisanie samemu sobie PV nie wysyła; masowe przypisanie to jedno PV.
+     Powiadomienie w dzwonku na stronie działa jak dotąd, niezależnie od PV.
+     Wymaga wersji Workera „fia-guard” z endpointem /assign/dm (patrz fia-guard-assign-dm.js).
+     Cały blok można usunąć bez wpływu na resztę strony (bez niego po prostu nie ma PV).
+     ============================================================ -->
+<script>
+/* === ROZBUDOWA 139 === */
+(function () {
+    'use strict';
+
+    const FAIL_TEXT = {
+        dm_closed: 'ma zablokowane wiadomości prywatne',
+        unknown_user: 'nie ma takiego konta Discord',
+        discord_rate_limited: 'Discord chwilowo ogranicza wysyłkę',
+        network: 'błąd połączenia z Discordem',
+        dm_failed: 'Discord odrzucił wiadomość'
+    };
+    const ERR_TEXT = {
+        not_steward: 'To konto nie jest stewardem.',
+        not_assigner: 'To konto nie ma uprawnienia do przypisywania (ASSIGN).',
+        not_assigned: 'Baza nie potwierdziła tego przypisania (albo minęło zbyt dużo czasu).',
+        invalid_target: 'Nieprawidłowe Discord ID stewarda.',
+        bot_not_configured: 'Bot Discorda nie jest ustawiony w Workerze (DISCORD_BOT_TOKEN).',
+        login_required: 'Sesja logowania wygasła — zaloguj się ponownie przez Discord.'
+    };
+    const toast = (title, body) => { if (typeof showToast === 'function') showToast(title, body); else console.info('[139]', title, body); };
+    let warnedMissing = false;   // brak /assign/dm w Workerze pokazujemy raz na sesję
+
+    // opts: { kind: 'incident' | 'appeal', caseIds: [...], appealId?, steward: { id, nick } }
+    window.fiaAssignDm = async function (opts) {
+        const st = opts && opts.steward;
+        if (!st || !/^\d{15,21}$/.test(String(st.id))) return;                       // PV tylko na prawdziwe Discord ID
+        if (typeof loggedInSteward === 'undefined' || !loggedInSteward || String(loggedInSteward.id) === String(st.id)) return;   // sobie nie wysyłamy
+        if (typeof GUARD_WORKER_URL === 'undefined') return;
+        const nick = st.nick || String(st.id);
+        const kind = opts.kind === 'appeal' ? 'appeal' : 'incident';
+        const caseIds = [...new Set((opts.caseIds || []).map(String))].slice(0, 20);
+        if (!caseIds.length && !opts.appealId) return;
+        const what = kind === 'appeal' ? 'apelację ' + opts.appealId : (caseIds.length === 1 ? 'sprawę ' + caseIds[0] : caseIds.length + ' spraw');
+
+        const user = typeof fbAuth !== 'undefined' && fbAuth && fbAuth.currentUser;
+        if (!user) return toast('⚠️ PV nie wysłane', ERR_TEXT.login_required);
+        let res, data = null;
+        try {
+            const idToken = await user.getIdToken();
+            res = await fetch(GUARD_WORKER_URL + '/assign/dm', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + idToken },
+                body: JSON.stringify({ kind, caseIds, appealId: kind === 'appeal' ? String(opts.appealId) : undefined, targetId: String(st.id), pageUrl: location.origin + location.pathname })
+            });
+            try { data = await res.json(); } catch (e) { /* brak treści */ }
+        } catch (e) {
+            console.warn('[139] /assign/dm:', e);
+            return toast('⚠️ PV nie wysłane', 'Brak połączenia z Workerem „fia-guard” (sieć albo CORS). ' + nick + ' zobaczy tylko powiadomienie na stronie.');
+        }
+        if (!res.ok) {
+            const code = data && data.error;
+            if (res.status === 404 && (!code || code === 'not_found')) {
+                if (!warnedMissing) { warnedMissing = true; toast('⚠️ PV nie działają', 'Worker „fia-guard” nie zna jeszcze /assign/dm — wklej nowy fia-guard.js w Cloudflare i kliknij Deploy.'); }
+                return;
+            }
+            return toast('⚠️ PV nie wysłane', (ERR_TEXT[code] || (code ? 'Błąd Workera: ' + code : 'HTTP ' + res.status)) + ' · ' + nick + ' dostał tylko powiadomienie na stronie.');
+        }
+        if (data && data.sent) return toast('📩 Powiadomiono na PV', nick + ' · ' + what);
+        if (data && data.skipped === 'self') return;
+        if (data && data.skipped) return toast('ℹ️ PV pominięte', nick + ' · ' + (data.skipped === 'duplicate' ? 'to samo PV poszło przed chwilą' : String(data.skipped)));
+        toast('⚠️ PV nie dotarło', nick + ' ' + (FAIL_TEXT[data && data.failed] || 'nie odebrał wiadomości') + '. Zobaczy tylko powiadomienie na stronie.');
+    };
 })();
 </script>
 
