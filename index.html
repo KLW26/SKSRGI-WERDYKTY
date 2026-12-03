@@ -4240,6 +4240,9 @@
                                 <input type="checkbox" id="perm_review" style="width: auto; margin: 0; cursor: pointer;"> Rozpatrywanie zgłoszeń (INC)
                             </label>
                             <label style="display: flex; align-items: center; gap: 10px; text-transform: none; font-size: 12px; color: var(--text); cursor: pointer;">
+                                <input type="checkbox" id="perm_assign" style="width: auto; margin: 0; cursor: pointer;"> Przypisywanie zgłoszeń do sędziów (ASSIGN)
+                            </label>
+                            <label style="display: flex; align-items: center; gap: 10px; text-transform: none; font-size: 12px; color: var(--text); cursor: pointer;">
                                 <input type="checkbox" id="perm_appeals" style="width: auto; margin: 0; cursor: pointer;"> Rozpatrywanie apelacji (APP)
                             </label>
                             <label style="display: flex; align-items: center; gap: 10px; text-transform: none; font-size: 12px; color: var(--text); cursor: pointer;">
@@ -5064,7 +5067,7 @@ const R2_WORKER_URL = "https://fia-upload-presign.andrzejkedzior170.workers.dev"
 const LEAGUE_OWNER_PERMISSIONS = {
     review_incidents: true, review_appeals: true, manage_users: true, access_trash: true,
     edit_reports: true, edit_notes: true, edit_appeals: true, clear_chat: true, manage_settings: true,
-    delete_verdicts: true, delete_reports: true, delete_appeals: true, edit_appeal_verdicts: true, no_lock_restrictions: true
+    delete_verdicts: true, delete_reports: true, delete_appeals: true, edit_appeal_verdicts: true, no_lock_restrictions: true, assign_cases: true
 };
 function isOwnerId(discordId) {
     const uid = currentUid();
@@ -13445,19 +13448,20 @@ function autoAssignPermissions() {
     const pDeleteAppeals = document.getElementById("perm_delete_appeals");
     const pEditAppealVerdicts = document.getElementById("perm_edit_appeal_verdicts");
     const pNoBlock = document.getElementById("perm_no_block");
+    const pAssign = document.getElementById("perm_assign");
 
     if (role === "Główny Steward") {
         pReview.checked = true; pAppeals.checked = true; pUsers.checked = true; pTrash.checked = true; pEdit.checked = true; pNotes.checked = true; pEditAppeals.checked = true; pChat.checked = true; pSettings.checked = true;
-        pDeleteVerdicts.checked = true; pDeleteReports.checked = true; pDeleteAppeals.checked = true; pEditAppealVerdicts.checked = true; pNoBlock.checked = true;
+        pDeleteVerdicts.checked = true; pDeleteReports.checked = true; pDeleteAppeals.checked = true; pEditAppealVerdicts.checked = true; pNoBlock.checked = true; pAssign.checked = true;
     } else if (role === "Steward") {
         pReview.checked = true; pAppeals.checked = true; pUsers.checked = false; pTrash.checked = false; pEdit.checked = false; pNotes.checked = false; pEditAppeals.checked = false; pChat.checked = false; pSettings.checked = false;
-        pDeleteVerdicts.checked = false; pDeleteReports.checked = false; pDeleteAppeals.checked = false; pEditAppealVerdicts.checked = false; pNoBlock.checked = false;
+        pDeleteVerdicts.checked = false; pDeleteReports.checked = false; pDeleteAppeals.checked = false; pEditAppealVerdicts.checked = false; pNoBlock.checked = false; pAssign.checked = false;
     } else if (role === "Junior Steward") {
         pReview.checked = true; pAppeals.checked = false; pUsers.checked = false; pTrash.checked = false; pEdit.checked = false; pNotes.checked = false; pEditAppeals.checked = false; pChat.checked = false; pSettings.checked = false;
-        pDeleteVerdicts.checked = false; pDeleteReports.checked = false; pDeleteAppeals.checked = false; pEditAppealVerdicts.checked = false; pNoBlock.checked = false;
+        pDeleteVerdicts.checked = false; pDeleteReports.checked = false; pDeleteAppeals.checked = false; pEditAppealVerdicts.checked = false; pNoBlock.checked = false; pAssign.checked = false;
     } else {
         pReview.checked = false; pAppeals.checked = false; pUsers.checked = false; pTrash.checked = false; pEdit.checked = false; pNotes.checked = false; pEditAppeals.checked = false; pChat.checked = false; pSettings.checked = false;
-        pDeleteVerdicts.checked = false; pDeleteReports.checked = false; pDeleteAppeals.checked = false; pEditAppealVerdicts.checked = false; pNoBlock.checked = false;
+        pDeleteVerdicts.checked = false; pDeleteReports.checked = false; pDeleteAppeals.checked = false; pEditAppealVerdicts.checked = false; pNoBlock.checked = false; pAssign.checked = false;
     }
 }
 
@@ -13494,7 +13498,8 @@ async function saveSteward(event) {
         delete_reports: document.getElementById("perm_delete_reports").checked,
         delete_appeals: document.getElementById("perm_delete_appeals").checked,
         edit_appeal_verdicts: document.getElementById("perm_edit_appeal_verdicts").checked,
-        no_lock_restrictions: document.getElementById("perm_no_block").checked
+        no_lock_restrictions: document.getElementById("perm_no_block").checked,
+        assign_cases: document.getElementById("perm_assign").checked
     };
 
     const oldStewardSnapshot = existing ? (({ id: _dropId, password: _dropPw, ...rest }) => cloneForRestore(rest))(existing) : null;
@@ -13535,6 +13540,7 @@ function editSteward(discordId) {
     document.getElementById("perm_delete_appeals").checked = stewardDeletePerm(st.permissions, "delete_appeals");
     document.getElementById("perm_edit_appeal_verdicts").checked = !!st.permissions?.edit_appeal_verdicts;
     document.getElementById("perm_no_block").checked = !!st.permissions?.no_lock_restrictions;
+    document.getElementById("perm_assign").checked = !!st.permissions?.assign_cases;
 }
 
 async function deleteSteward(discordId, nick) {
@@ -13763,6 +13769,7 @@ function renderStewardsTable() {
 
         let permsHtml = "";
         if (st.permissions?.review_incidents) permsHtml += `<span class="badge badge-accepted" style="font-size:9px; margin-right:4px; padding:1px 4px;" title="Zgłoszenia">INC</span>`;
+        if (st.permissions?.assign_cases) permsHtml += `<span class="badge" style="background:#0f766e; font-size:9px; margin-right:4px; padding:1px 4px; color:white; border: 1px solid #115e59;" title="Przypisywanie zgłoszeń do sędziów">ASSIGN</span>`;
         if (st.permissions?.review_appeals) permsHtml += `<span class="badge badge-appeal" style="font-size:9px; margin-right:4px; padding:1px 4px;" title="Apelacje">APP</span>`;
         if (st.permissions?.manage_users) permsHtml += `<span class="badge badge-pending" style="font-size:9px; margin-right:4px; padding:1px 4px;" title="Sędziowie">USR</span>`;
         if (st.permissions?.access_trash) permsHtml += `<span class="badge badge-rejected" style="font-size:9px; margin-right:4px; padding:1px 4px;" title="Kosz">TRSH</span>`;
@@ -24736,12 +24743,13 @@ wrapAfter("renderAdminChatBox", () => render(false));
 </script>
 <!-- ============================================================
      ROZBUDOWA 136 — ręczne przypisywanie spraw do wybranego sędziego (stewarda)
-     Dla Głównych Stewardów i ROOT: przycisk „Przypisz…” w wierszu sprawy oraz
+     Dla Głównych Stewardów, ROOT i stewardów z uprawnieniem „Przypisywanie zgłoszeń” (ASSIGN, Użytkownicy i Role →
+     Dedykowane Uprawnienia): przycisk „Przypisz…” w wierszu sprawy oraz
      „Przypisz zaznaczone…” w pasku masowych akcji. Dawne „Przejmij” zostało usunięte. Zapis idzie tą samą ścieżką,
      co dotychczasowe „Przejmij” (incidents/<ID>/assignedTo), z wpisem w Dzienniku Akcji
      i możliwością cofnięcia. Przypisany steward dostaje powiadomienie w dzwonku.
      BLOKADA: sprawa przypisana (przed werdyktem: „Oczekuje”, „Przyjęte”) jest zablokowana dla WSZYSTKICH
-     poza przypisanym stewardem, także dla Głównego Stewarda/ROOT. Chcąc ją przejąć, Główny Steward/ROOT
+     poza przypisanym stewardem, także dla Głównego Stewarda/ROOT. Chcąc ją przejąć, osoba uprawniona do przypisywania
      używa „Przypisz…” (przepisuje na siebie albo zdejmuje przypisanie). Wzorzec jak przy blokadzie
      „werdykt czeka na akceptację” (Rozbudowa 132).
      Cały blok można usunąć bez wpływu na resztę strony.
@@ -24780,7 +24788,8 @@ wrapAfter("renderAdminChatBox", () => render(false));
     const CLOSED = ['Odrzucone', 'Wycofane', 'Werdykt wydany'];            // sprawy zamknięte nie dostają przypisań
     const openStatuses = () => (typeof OPEN_STATUSES !== 'undefined' ? OPEN_STATUSES : ['Oczekuje', 'W apelacji']);
     const isStaff = () => typeof isAdminAuthenticated !== 'undefined' && isAdminAuthenticated && typeof loggedInSteward !== 'undefined' && !!loggedInSteward;
-    const canAssign = () => isStaff() && typeof isRootSteward === 'function' && isRootSteward();
+    // Przypisywać może Główny Steward / ROOT oraz każdy steward z dedykowanym uprawnieniem „Przypisywanie zgłoszeń” (ASSIGN → permissions.assign_cases).
+    const canAssign = () => isStaff() && ((typeof isRootSteward === 'function' && isRootSteward()) || !!(loggedInSteward.permissions && loggedInSteward.permissions.assign_cases === true));
     const myKey = () => String(loggedInSteward.id || loggedInSteward.nick);
     const incidents = () => (typeof globalIncidents !== 'undefined' ? globalIncidents : []);
     const assignable = r => !!r && !CLOSED.includes(r.status);
@@ -24811,7 +24820,7 @@ wrapAfter("renderAdminChatBox", () => render(false));
     function closeModal() { if (modal) { modal.remove(); modal = null; } }
     function openModal(ids) {
         closeModal();
-        if (!canAssign()) return alert('Ręczne przypisywanie spraw jest dostępne dla Głównych Stewardów i ROOT.');
+        if (!canAssign()) return alert('Ręczne przypisywanie spraw jest dostępne dla Głównych Stewardów, ROOT i stewardów z uprawnieniem „Przypisywanie zgłoszeń” (ASSIGN).');
         const cases = ids.map(id => incidents().find(r => r.id === id)).filter(assignable);
         if (!cases.length) return alert('Nie ma tu spraw, które można przypisać (zamknięte sprawy są pomijane).');
         const single = cases.length === 1 ? cases[0] : null;
@@ -24861,10 +24870,10 @@ wrapAfter("renderAdminChatBox", () => render(false));
     const partyRole = (r, sid) => String(r.discordId) === sid ? 'zgłaszającym' : 'oskarżonym';
 
     async function run(cases, steward) {
-        if (!canAssign()) return alert('Ręczne przypisywanie spraw jest dostępne dla Głównych Stewardów i ROOT.');
+        if (!canAssign()) return alert('Ręczne przypisywanie spraw jest dostępne dla Głównych Stewardów, ROOT i stewardów z uprawnieniem „Przypisywanie zgłoszeń” (ASSIGN).');
         const me = loggedInSteward.nick;
 
-        // Konflikt interesów: tak jak przy dotychczasowym „Przejmij” — Główny Steward/ROOT może to zrobić świadomie, po potwierdzeniu.
+        // Konflikt interesów: tak jak przy dotychczasowym „Przejmij” — osoba przypisująca może to zrobić świadomie, po potwierdzeniu.
         let withConflict = true;
         const conf = steward ? cases.filter(r => isParty(r, steward.id)) : [];
         if (conf.length) {
@@ -24979,7 +24988,6 @@ wrapAfter("renderAdminChatBox", () => render(false));
        ===================================================================== */
     // Blokada dotyczy etapu przed werdyktem. Apelacje (status „W apelacji”) mają własnego prowadzącego i nie są tu ruszane.
     const LOCK_STATUSES = ['Oczekuje', 'Przyjęte'];
-    const isRoot = () => typeof isRootSteward === 'function' && isRootSteward();
     const findCase = id => { id = String(id == null ? '' : id).trim(); return id ? (incidents().find(r => r.id === id) || incidents().find(r => r.fiaId === id) || null) : null; };
     // Sprawy spośród podanych ID, które są przypisane do KOGOŚ INNEGO niż zalogowany steward.
     function lockedAgainstMe(ids) {
@@ -24993,7 +25001,7 @@ wrapAfter("renderAdminChatBox", () => render(false));
     }
     const whoHas = r => (r.assignedTo && r.assignedTo.nick) || '?';
     function blockText(list, what) {
-        const hint = isRoot() ? 'Aby ją ruszyć, użyj przycisku „Przypisz…”: przepisz sprawę na siebie albo zdejmij przypisanie.' : 'Tylko przypisany steward może ją rozpatrywać. Poproś Głównego Stewarda o przepisanie sprawy lub zdjęcie przypisania.';
+        const hint = canAssign() ? 'Aby ją ruszyć, użyj przycisku „Przypisz…”: przepisz sprawę na siebie albo zdejmij przypisanie.' : 'Tylko przypisany steward może ją rozpatrywać. Poproś Głównego Stewarda lub osobę z uprawnieniem ASSIGN o przepisanie sprawy lub zdjęcie przypisania.';
         if (list.length === 1) return '🔒 Nie można wykonać akcji „' + what + '” — sprawa ' + list[0].id + ' jest przypisana do: ' + whoHas(list[0]) + '.\n\n' + hint;
         return '🔒 Nie można wykonać akcji „' + what + '” — ' + list.length + ' spraw jest przypisanych do innych stewardów: ' + list.slice(0, 8).map(r => r.id + ' (' + whoHas(r) + ')').join(', ') + (list.length > 8 ? ' i ' + (list.length - 8) + ' kolejnych' : '') + '.\n\nOdznacz je i spróbuj ponownie.';
     }
@@ -25055,7 +25063,7 @@ wrapAfter("renderAdminChatBox", () => render(false));
             const locked = String(r.assignedTo.id) !== myKey(), cell = tr.lastElementChild;
             if (!cell || cell.dataset.f136lock === '1') return;
             cell.dataset.f136lock = '1';
-            const title = locked ? 'Sprawa zablokowana — rozpatruje: ' + whoHas(r) + '. Tylko przypisany steward może ją ruszać.' + (isRoot() ? ' Użyj „Przypisz…”, aby przepisać ją na siebie lub zdjąć przypisanie.' : '') : 'Sprawa przypisana do Ciebie — dla pozostałych stewardów (także Głównego Stewarda/ROOT) jest zablokowana. „Zwolnij” ją odblokuje.';
+            const title = locked ? 'Sprawa zablokowana — rozpatruje: ' + whoHas(r) + '. Tylko przypisany steward może ją ruszać.' + (canAssign() ? ' Użyj „Przypisz…”, aby przepisać ją na siebie lub zdjąć przypisanie.' : '') : 'Sprawa przypisana do Ciebie — dla pozostałych stewardów (także Głównego Stewarda/ROOT) jest zablokowana. „Zwolnij” ją odblokuje.';
             const label = locked ? '🔒 ' + whoHas(r) : '🔒 Tylko Ty';
             const chip = cell.querySelector('.chip-assign, .chip-mine');
             if (chip) { chip.textContent = label; chip.title = title; }
@@ -25070,7 +25078,7 @@ wrapAfter("renderAdminChatBox", () => render(false));
         const inc = isStaff() && typeof verdictCaseFromForm === 'function' ? verdictCaseFromForm() : null;
         const lk = inc ? lockedAgainstMe([inc.id]) : [];
         if (lk.length) {
-            box.innerHTML = '🔒 Sprawa <b>' + esc(lk[0].id) + '</b> jest przypisana do: <b>' + esc(whoHas(lk[0])) + '</b> — werdykt może wydać tylko ten steward.' + (isRoot() ? ' Aby ją przejąć, użyj „Przypisz…” w tabeli zgłoszeń.' : '');
+            box.innerHTML = '🔒 Sprawa <b>' + esc(lk[0].id) + '</b> jest przypisana do: <b>' + esc(whoHas(lk[0])) + '</b> — werdykt może wydać tylko ten steward.' + (canAssign() ? ' Aby ją przejąć, użyj „Przypisz…” w tabeli zgłoszeń.' : '');
             box.style.cssText = 'display:block;';
         } else if (inc && inc.assignedTo && LOCK_STATUSES.includes(inc.status) && isStaff() && String(inc.assignedTo.id) === myKey()) {
             box.innerHTML = '🔒 Sprawa <b>' + esc(inc.id) + '</b> jest przypisana do Ciebie — pozostali stewardowie (także Główny Steward/ROOT) nie mogą jej ruszać, dopóki jej nie zwolnisz.';
@@ -25080,6 +25088,548 @@ wrapAfter("renderAdminChatBox", () => render(false));
     if ($('caseId')) $('caseId').addEventListener('input', renderVerdictInfo);
 
     hook('renderAdmin', () => { decorate(); lockRows(); renderVerdictInfo(); notifyAssignee(); });
+})();
+</script>
+
+<!-- ============================================================
+     ROZBUDOWA 137 — automatyczna blokada apelacji dla sędziego, który wydał werdykt
+     Sędzia, który wydał werdykt w sprawie, nie może rozpatrywać apelacji od tego werdyktu:
+     „Przyjmij”, „Odrzuć”, „Rozpatrz werdykt” oraz wysłanie werdyktu apelacji są dla niego zablokowane.
+     Blokada wynika z danych werdyktu (decisionData.judge, a przy kolejnych apelacjach także poprzednich
+     werdyktów — previousDecisionData), więc włącza się sama, bez żadnego ręcznego kroku, także dla apelacji
+     złożonych później i dla starych werdyktów. Dotyczy każdego konta, także ROOT / Głównego Stewarda.
+     Dopóki apelacja od jego werdyktu jest otwarta, ten sam sędzia nie może też zmienić statusu sprawy
+     ani wydać w niej nowego werdyktu (to byłby sposób na obejście blokady).
+     Cały blok można usunąć bez wpływu na resztę strony.
+     ============================================================ -->
+<style id="f137Style">
+.f137-locked-btn { opacity: .4 !important; cursor: not-allowed !important; filter: grayscale(.5); }
+.f137-note { font-size: 10px; line-height: 1.4; color: var(--amber-text, #fbbf24); margin: 0 0 6px; }
+#f137VerdictInfo { display: none; padding: 8px 12px; margin-bottom: 10px; border: 1px solid var(--amber-text, #fbbf24); border-radius: 4px; color: var(--amber-text, #fbbf24); font-size: 12px; line-height: 1.5; }
+</style>
+<script>
+/* === ROZBUDOWA 137 === */
+(function () {
+    'use strict';
+
+    const $ = id => document.getElementById(id);
+    const esc = s => (typeof escapeHtml === 'function') ? escapeHtml(s == null ? '' : s) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const isStaff = () => typeof isAdminAuthenticated !== 'undefined' && isAdminAuthenticated && typeof loggedInSteward !== 'undefined' && !!loggedInSteward;
+    const norm = s => String(s == null ? '' : s).trim().toLowerCase();
+    const incidents = () => (typeof globalIncidents !== 'undefined' ? globalIncidents : []);
+    const appeals = () => (typeof globalAppeals !== 'undefined' ? globalAppeals : []);
+    const findCase = id => incidents().find(r => r.id === id) || null;
+    const findAppeal = id => { const k = norm(id); return k ? (appeals().find(a => norm(a.appealId) === k) || appeals().find(a => norm(a.id) === k) || null) : null; };
+    const isOpen = a => !a.status || a.status === 'Nowa';           // apelacja jeszcze nierozpatrzona
+    const appealIdIn = raw => { const m = String(raw == null ? '' : raw).match(/APP-\d+/i); return m ? m[0] : null; };
+
+    function hook(name, after) {
+        const base = window[name];
+        if (typeof base !== 'function') return;
+        window[name] = function () {
+            const out = base.apply(this, arguments);
+            try { after.apply(this, arguments); } catch (e) { console.warn('[137] ' + name + ':', e); }
+            return out;
+        };
+    }
+
+    /* ---------- kto wydał werdykt, od którego jest apelacja ---------- */
+    // Zwraca nicki sędziów z werdyktu (i ewentualnych wcześniejszych werdyktów tej sprawy), od którego dotyczy apelacja.
+    // Apelacja zakończona („Zakończona”) ma własny werdykt w decisionData — ten pomijamy, liczy się werdykt sprzed niej.
+    function verdictJudges(a) {
+        const c = a && findCase(a.caseId);
+        if (!c || !c.decisionData) return [];
+        let d = c.decisionData;
+        if (a.status === 'Zakończona') {
+            d = d.previousDecisionData || (typeof getOriginalDecisionDataFromLogs === 'function' ? getOriginalDecisionDataFromLogs(a.caseId) : null);
+        }
+        const out = [], seen = new Set();
+        for (let i = 0; d && i < 20; i++, d = d.previousDecisionData) {
+            const j = String(d.judge || '').trim();
+            if (j && !seen.has(norm(j))) { seen.add(norm(j)); out.push(j); }
+        }
+        return out;
+    }
+    const lockedFor = a => isStaff() && !!a && verdictJudges(a).some(j => norm(j) === norm(loggedInSteward.nick));
+    function lockedAppeals(ids) {
+        const seen = new Set(), out = [];
+        (ids || []).forEach(id => { const a = findAppeal(id); if (a && !seen.has(a.appealId) && lockedFor(a)) { seen.add(a.appealId); out.push(a); } });
+        return out;
+    }
+    const openLockedOfCase = caseId => { const k = String(caseId == null ? '' : caseId).trim(); return k && isStaff() ? appeals().filter(a => String(a.caseId || '').trim() === k && isOpen(a) && lockedFor(a)) : []; };
+
+    /* ---------- zatrzymanie akcji + wpis w dzienniku ---------- */
+    const loggedAt = new Map();
+    function logBlock(a, what) {
+        try {
+            if (typeof logAction !== 'function') return;
+            const text = '🔒 Zablokowano próbę: ' + what + ' — apelacja ' + a.appealId + ' dotyczy werdyktu wydanego przez tego stewarda.';
+            const k = a.appealId + '|' + what, now = Date.now();
+            if (now - (loggedAt.get(k) || 0) < 10000) return;
+            loggedAt.set(k, now);
+            Promise.resolve(logAction(loggedInSteward.nick, 'APPEAL', a.caseId, text)).catch(e => console.warn('[137] log:', e));
+        } catch (e) { console.warn('[137] logBlock:', e); }
+    }
+    function stopAppeal(list, what) {
+        if (!list.length) return false;
+        const a = list[0];
+        alert('🔒 Nie możesz wykonać akcji „' + what + '” — apelacja ' + a.appealId + ' dotyczy werdyktu wydanego przez Ciebie (sprawa ' + a.caseId + ').\n\nApelację od Twojego werdyktu rozpatruje inny steward.');
+        list.forEach(x => logBlock(x, what));
+        return true;
+    }
+    function stopCase(list, what) {
+        if (!list.length) return false;
+        const a = list[0];
+        alert('🔒 Nie możesz wykonać akcji „' + what + '” — do sprawy ' + a.caseId + ' złożono apelację (' + list.map(x => x.appealId).join(', ') + ') od werdyktu wydanego przez Ciebie.\n\nDopóki apelacja jest otwarta, sprawą zajmuje się inny steward.');
+        list.forEach(x => logBlock(x, what));
+        return true;
+    }
+    function guardAppeal(name, what, idOf) {
+        const orig = window[name];
+        if (typeof orig !== 'function') { console.warn('[137] brak funkcji', name); return; }
+        window[name] = function () {
+            let list = [];
+            try { list = lockedAppeals([idOf.apply(this, arguments)]); } catch (e) { console.warn('[137] guard ' + name, e); }
+            if (stopAppeal(list, what)) return Promise.resolve();
+            return orig.apply(this, arguments);
+        };
+    }
+    function guardCase(name, what, idOf) {
+        const orig = window[name];
+        if (typeof orig !== 'function') { console.warn('[137] brak funkcji', name); return; }
+        window[name] = function () {
+            let list = [];
+            try { list = openLockedOfCase(idOf.apply(this, arguments)); } catch (e) { console.warn('[137] guard ' + name, e); }
+            if (stopCase(list, what)) return Promise.resolve();
+            return orig.apply(this, arguments);
+        };
+    }
+    guardAppeal('acceptAppeal', 'przyjęcie apelacji', id => id);
+    guardAppeal('rejectAppeal', 'odrzucenie apelacji', id => id);
+    guardAppeal('transferAppealToVerdict', 'rozpatrzenie apelacji (werdykt)', (caseId, driverId, appealId) => appealId);
+    guardCase('updateStatus', 'zmiana statusu zgłoszenia', id => id);
+    guardCase('transferToVerdictPanel', 'przejście do werdyktu', id => id);
+
+    // Wysłanie werdyktu z panelu: wpinamy się w istniejącą osłonę (publishVerdict woła ją przed wysłaniem).
+    if (window.fiaVerdictApproval && typeof window.fiaVerdictApproval.guard === 'function') {
+        const baseGuard = window.fiaVerdictApproval.guard;
+        window.fiaVerdictApproval.guard = function (caseId) {
+            if (baseGuard.apply(this, arguments)) return true;      // wcześniejsze blokady mają pierwszeństwo
+            try {
+                const appId = appealIdIn($('caseId') ? $('caseId').value : '');
+                if (appId) return stopAppeal(lockedAppeals([appId]), 'wysłanie werdyktu apelacji');
+                return stopCase(openLockedOfCase(caseId), 'wysłanie werdyktu');
+            } catch (e) { console.warn('[137] guard werdyktu:', e); return false; }
+        };
+    } else console.warn('[137] brak fiaVerdictApproval.guard — werdykt z panelu nie jest chroniony blokadą apelacji');
+
+    /* ---------- wygląd: wyszarzone przyciski + informacja ---------- */
+    function decorate() {
+        if (!isStaff()) return;
+        // tabela apelacji
+        document.querySelectorAll('#adminAppealsTableBody tr').forEach(tr => {
+            const cell = tr.lastElementChild, idEl = tr.querySelector('td strong');
+            if (!cell || !idEl || cell.dataset.f137 === '1') return;
+            const a = findAppeal(idEl.textContent.trim());
+            if (!a || !lockedFor(a)) return;
+            cell.dataset.f137 = '1';
+            const box = cell.querySelector('.action-btns');
+            if (box) box.insertAdjacentHTML('beforebegin', '<div class="f137-note">🔒 Wydałeś werdykt w tej sprawie — nie możesz rozpatrywać tej apelacji.</div>');
+            cell.querySelectorAll('.action-btns button').forEach(btn => {
+                if (!/acceptAppeal\(|rejectAppeal\(|transferAppealToVerdict\(/.test(btn.getAttribute('onclick') || '')) return;
+                btn.disabled = true; btn.classList.add('f137-locked-btn');
+                btn.title = '🔒 Apelacja ' + a.appealId + ' dotyczy werdyktu wydanego przez Ciebie — rozpatruje ją inny steward';
+            });
+        });
+        // tabela zgłoszeń: sprawa z otwartą apelacją od mojego werdyktu
+        document.querySelectorAll('#adminTableBody .admin-row-cb').forEach(cb => {
+            const tr = cb.closest('tr'), cell = tr && tr.lastElementChild;
+            if (!cell || cell.dataset.f137 === '1') return;
+            const list = openLockedOfCase(cb.dataset.id);
+            if (!list.length) return;
+            cell.dataset.f137 = '1';
+            const box = cell.querySelector('.action-btns');
+            if (box) box.insertAdjacentHTML('beforebegin', '<div class="f137-note">🔒 Apelacja od Twojego werdyktu (' + esc(list.map(x => x.appealId).join(', ')) + ') — zajmuje się nią inny steward.</div>');
+            cell.querySelectorAll('.action-btns button').forEach(btn => {
+                if (!/updateStatus\(|transferToVerdictPanel\(/.test(btn.getAttribute('onclick') || '')) return;
+                btn.disabled = true; btn.classList.add('f137-locked-btn');
+                btn.title = '🔒 Do sprawy złożono apelację od werdyktu wydanego przez Ciebie — akcja zablokowana';
+            });
+        });
+    }
+
+    const rform = $('responseForm');
+    if (rform) rform.insertAdjacentHTML('beforebegin', '<div id="f137VerdictInfo"></div>');
+    function renderInfo() {
+        const box = $('f137VerdictInfo'); if (!box) return;
+        let html = '';
+        if (isStaff()) {
+            const raw = $('caseId') ? $('caseId').value : '', appId = appealIdIn(raw);
+            if (appId) {
+                const a = findAppeal(appId);
+                if (a && lockedFor(a)) html = '🔒 Apelacja <b>' + esc(a.appealId) + '</b> dotyczy werdyktu wydanego przez Ciebie — nie możesz jej rozpatrzyć. Zajmie się nią inny steward.';
+            } else {
+                const list = openLockedOfCase(String(raw).trim().split(/\s+/)[0]);
+                if (list.length) html = '🔒 Do sprawy <b>' + esc(list[0].caseId) + '</b> złożono apelację (' + esc(list.map(x => x.appealId).join(', ')) + ') od werdyktu wydanego przez Ciebie — nie możesz wydać w niej nowego werdyktu.';
+            }
+        }
+        box.innerHTML = html;
+        box.style.display = html ? 'block' : 'none';
+    }
+    if ($('caseId')) $('caseId').addEventListener('input', renderInfo);
+
+    hook('renderAdmin', () => { decorate(); renderInfo(); });
+    hook('transferToVerdictPanel', renderInfo);
+    hook('transferAppealToVerdict', renderInfo);
+})();
+</script>
+
+<!-- ============================================================
+     ROZBUDOWA 138 — ręczne przypisywanie apelacji do stewarda (z wyłączeniem sędziego, który wydał werdykt)
+     Dla Głównych Stewardów, ROOT i stewardów z uprawnieniem „Przypisywanie zgłoszeń” (ASSIGN): przycisk „Przypisz…”
+     przy otwartej apelacji. Na liście są stewardowie z uprawnieniem do apelacji (APP), ROOT i Główni Stewardowie —
+     bez sędziego (sędziów), który wydał werdykt zaskarżony apelacją (reguła z Rozbudowy 137).
+     Zapis: staffIncidents/<sprawa>/appealAssignments/<ID apelacji> (dane prywatne stewardów, jak „assignedTo” zgłoszeń),
+     z wpisem w Dzienniku Akcji i możliwością cofnięcia. Przypisany steward dostaje powiadomienie w dzwonku.
+     BLOKADA: otwarta apelacja przypisana do kogoś jest zablokowana dla WSZYSTKICH poza przypisanym stewardem
+     (także ROOT): Przyjmij / Odrzuć / Rozpatrz werdykt, wysłanie werdyktu oraz zmiana statusu lub nowy werdykt w tej
+     sprawie. Przypisujący zmienia to przyciskiem „Przypisz…”, przypisany może apelację zwolnić („Zwolnij”).
+     Cały blok można usunąć bez wpływu na resztę strony.
+     ============================================================ -->
+<style id="f138Style">
+.f138-overlay { position: fixed; inset: 0; z-index: 100001; background: rgba(0,0,0,.65); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.f138-modal { width: min(460px, 100%); max-height: 86vh; display: flex; flex-direction: column; background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 18px 60px rgba(0,0,0,.6); color: var(--text); }
+.f138-modal header { padding: 14px 16px 8px; }
+.f138-modal h3 { margin: 0 0 4px; font-size: 15px; }
+.f138-modal .sub { font-size: 11px; color: var(--text-dim); line-height: 1.5; }
+.f138-modal .f138-q { margin: 8px 16px 4px; padding: 7px 10px; font: inherit; font-size: 12px; color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: 4px; }
+.f138-list { overflow: auto; padding: 6px 16px; display: flex; flex-direction: column; gap: 6px; }
+.f138-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; font-size: 12px; color: var(--text); background: rgba(255,255,255,.04); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; cursor: pointer; }
+.f138-item:hover:not([disabled]) { background: rgba(255,255,255,.10); border-color: var(--red); }
+.f138-item[disabled] { opacity: .45; cursor: not-allowed; }
+.f138-item b { flex: 1 1 auto; font-weight: 700; }
+.f138-item small { color: var(--text-dim); font-size: 10px; letter-spacing: .5px; text-transform: uppercase; }
+.f138-item .tag { font-size: 10px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border); color: var(--amber-text, #fbbf24); }
+.f138-modal footer { display: flex; justify-content: space-between; gap: 8px; padding: 10px 16px 14px; border-top: 1px solid var(--border); }
+.f138-modal footer button { font: inherit; font-size: 11px; color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+.f138-modal footer button:hover { background: rgba(255,255,255,.10); }
+.f138-modal footer .warn { color: var(--red-text, #f87171); }
+.f138-locked-btn { opacity: .4 !important; cursor: not-allowed !important; filter: grayscale(.5); }
+.f138-note { font-size: 10px; line-height: 1.4; color: var(--amber-text, #fbbf24); margin: 0 0 6px; }
+.f138-empty { font-size: 12px; color: var(--text-dim); padding: 10px 0; }
+#f138VerdictInfo { display: none; padding: 8px 12px; margin-bottom: 10px; border: 1px solid var(--amber-text, #fbbf24); border-radius: 4px; color: var(--amber-text, #fbbf24); font-size: 12px; line-height: 1.5; }
+</style>
+<script>
+/* === ROZBUDOWA 138 === */
+(function () {
+    'use strict';
+
+    const $ = id => document.getElementById(id);
+    const esc = s => (typeof escapeHtml === 'function') ? escapeHtml(s == null ? '' : s) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
+    const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* noop */ } };
+    const isStaff = () => typeof isAdminAuthenticated !== 'undefined' && isAdminAuthenticated && typeof loggedInSteward !== 'undefined' && !!loggedInSteward;
+    // Tak samo jak przy zgłoszeniach (Rozbudowa 136): Główny Steward / ROOT albo uprawnienie ASSIGN (permissions.assign_cases).
+    const canAssign = () => isStaff() && ((typeof isRootSteward === 'function' && isRootSteward()) || !!(loggedInSteward.permissions && loggedInSteward.permissions.assign_cases === true));
+    const myKey = () => String(loggedInSteward.id || loggedInSteward.nick);
+    const norm = s => String(s == null ? '' : s).trim().toLowerCase();
+    const incidents = () => (typeof globalIncidents !== 'undefined' ? globalIncidents : []);
+    const appeals = () => (typeof globalAppeals !== 'undefined' ? globalAppeals : []);
+    const stewardsList = () => (typeof globalStewards !== 'undefined' ? globalStewards : []);
+    const findCase = id => incidents().find(r => r.id === id) || null;
+    const findAppeal = id => { const k = norm(id); return k ? (appeals().find(a => norm(a.appealId) === k) || appeals().find(a => norm(a.id) === k) || null) : null; };
+    const isOpen = a => !a.status || a.status === 'Nowa';
+    const appealIdIn = raw => { const m = String(raw == null ? '' : raw).match(/APP-\d+/i); return m ? m[0] : null; };
+    const akey = id => String(id == null ? '' : id).replace(/[.#$\[\]\/]/g, '_');
+    let noBy = false; // jeśli reguły bazy odrzucą pole „by”, zapisujemy bez niego
+
+    // Przypisanie apelacji leży w prywatnym węźle sprawy (staffIncidents) — to samo pole prywatne co „assignedTo”.
+    // Dopisujemy je do listy pól prywatnych, żeby było doklejane do zgłoszenia stewardom, a kierowcom nigdy.
+    if (typeof FIA_STAFF_FIELDS !== 'undefined' && Array.isArray(FIA_STAFF_FIELDS) && !FIA_STAFF_FIELDS.includes('appealAssignments')) FIA_STAFF_FIELDS.push('appealAssignments');
+    const assignedPath = a => 'staffIncidents/' + a.caseId + '/appealAssignments/' + akey(a.appealId);
+    function assigneeOf(a) {
+        const c = a && findCase(a.caseId), m = c && c.appealAssignments;
+        return (m && typeof m === 'object' && m[akey(a.appealId)]) || null;
+    }
+    const lockedForMe = a => isStaff() && !!a && isOpen(a) && !!assigneeOf(a) && String(assigneeOf(a).id) !== myKey();
+    const whoHas = a => (assigneeOf(a) && assigneeOf(a).nick) || '?';
+
+    function hook(name, after) {
+        const base = window[name];
+        if (typeof base !== 'function') return;
+        window[name] = function () {
+            const out = base.apply(this, arguments);
+            try { after.apply(this, arguments); } catch (e) { console.warn('[138] ' + name + ':', e); }
+            return out;
+        };
+    }
+
+    /* ---------- sędzia, który wydał werdykt zaskarżony apelacją (ta sama reguła co w Rozbudowie 137) ---------- */
+    function verdictJudges(a) {
+        const c = a && findCase(a.caseId);
+        if (!c || !c.decisionData) return [];
+        let d = c.decisionData;
+        if (a.status === 'Zakończona') d = d.previousDecisionData || (typeof getOriginalDecisionDataFromLogs === 'function' ? getOriginalDecisionDataFromLogs(a.caseId) : null);
+        const out = [], seen = new Set();
+        for (let i = 0; d && i < 20; i++, d = d.previousDecisionData) {
+            const j = String(d.judge || '').trim();
+            if (j && !seen.has(norm(j))) { seen.add(norm(j)); out.push(j); }
+        }
+        return out;
+    }
+
+    /* ---------- kto może dostać apelację ---------- */
+    function eligibleStewards(a) {
+        const judges = verdictJudges(a).map(norm);
+        const load = {};
+        incidents().forEach(c => { const m = c.appealAssignments; if (m && typeof m === 'object') Object.keys(m).forEach(k => { const x = m[k]; const ap = appeals().find(y => y.caseId === c.id && akey(y.appealId) === k); if (x && ap && isOpen(ap)) { const id = String(x.id); load[id] = (load[id] || 0) + 1; } }); });
+        return stewardsList()
+            .filter(s => s && s.id && (s.role === 'ROOT' || s.role === 'Główny Steward' || (s.permissions && s.permissions.review_appeals)))
+            .map(s => ({ id: String(s.id), nick: s.nick || String(s.id), role: s.role || 'Steward', open: load[String(s.id)] || 0, judge: judges.includes(norm(s.nick)) }))
+            .sort((x, y) => (x.judge - y.judge) || x.open - y.open || x.nick.localeCompare(y.nick));
+    }
+    const isParty = (a, sid) => { const c = findCase(a.caseId) || {}; return String(a.discordId) === sid || String(c.discordId) === sid || String(c.accusedDiscordId) === sid; };
+
+    /* ---------- okno wyboru ---------- */
+    let modal = null;
+    function closeModal() { if (modal) { modal.remove(); modal = null; } }
+    function openModal(appealId) {
+        closeModal();
+        if (!canAssign()) return alert('Przypisywanie apelacji jest dostępne dla Głównych Stewardów, ROOT i stewardów z uprawnieniem „Przypisywanie zgłoszeń” (ASSIGN).');
+        const a = findAppeal(appealId);
+        if (!a || !isOpen(a)) return alert('Można przypisać tylko apelację, która nie została jeszcze rozpatrzona.');
+        const stewards = eligibleStewards(a), cur = assigneeOf(a), judges = verdictJudges(a);
+        modal = document.createElement('div');
+        modal.className = 'f138-overlay';
+        modal.innerHTML = '<div class="f138-modal" role="dialog" aria-modal="true">' +
+            '<header><h3>⚖️ Przypisz apelację ' + esc(a.appealId) + '</h3>' +
+            '<div class="sub">Sprawa ' + esc(a.caseId) + ' · apelujący: ' + esc(a.nick || '—') + '<br>' +
+            (judges.length ? 'Werdykt wydał: <b>' + esc(judges.join(', ')) + '</b> — nie może rozpatrywać tej apelacji.<br>' : '') +
+            (cur ? 'Obecnie rozpatruje: <b>' + esc(cur.nick) + '</b>' : 'Apelacja nie jest jeszcze przypisana.') + '</div></header>' +
+            (stewards.length > 7 ? '<input class="f138-q" id="f138Q" type="text" placeholder="Szukaj stewarda…" autocomplete="off">' : '') +
+            '<div class="f138-list" id="f138List"></div>' +
+            '<footer><button type="button" data-f138="cancel">Anuluj</button>' + (cur ? '<button type="button" class="warn" data-f138="clear">Zdejmij przypisanie</button>' : '') + '</footer></div>';
+        document.body.appendChild(modal);
+        const render = () => {
+            const q = ($('f138Q') ? $('f138Q').value : '').trim().toLowerCase(), box = $('f138List');
+            if (!stewards.length) { box.innerHTML = '<div class="f138-empty">Brak stewardów z uprawnieniem do rozpatrywania apelacji (APP) albo lista stewardów jest niedostępna dla tego konta.</div>'; return; }
+            const rows = stewards.map((s, i) => ({ s, i })).filter(x => !q || x.s.nick.toLowerCase().includes(q));
+            box.innerHTML = rows.length ? rows.map(({ s, i }) => {
+                const isCur = cur && String(cur.id) === s.id;
+                const tag = s.judge ? 'wydał werdykt' : (isCur ? 'obecnie' : (isParty(a, s.id) ? '⚠ strona sprawy' : ''));
+                return '<button type="button" class="f138-item" data-f138="pick" data-i="' + i + '"' + (s.judge ? ' disabled title="Ten steward wydał werdykt zaskarżony apelacją"' : '') + '><b>' + esc(s.nick) + '</b><small>' + esc(s.role) + ' · otwarte: ' + s.open + '</small>' + (tag ? '<span class="tag">' + esc(tag) + '</span>' : '') + '</button>';
+            }).join('') : '<div class="f138-empty">Brak wyników.</div>';
+        };
+        render();
+        if ($('f138Q')) { $('f138Q').addEventListener('input', render); $('f138Q').focus(); }
+        modal.addEventListener('click', async e => {
+            if (e.target === modal) return closeModal();
+            const b = e.target.closest && e.target.closest('[data-f138]'); if (!b || b.disabled) return;
+            if (b.dataset.f138 === 'cancel') return closeModal();
+            if (b.dataset.f138 !== 'clear' && b.dataset.f138 !== 'pick') return;
+            const target = b.dataset.f138 === 'clear' ? null : stewards[Number(b.dataset.i)];
+            try { await run(a, target); }
+            catch (err) { console.error('[138]', err); alert('Przypisanie nie powiodło się: ' + (err && err.message ? err.message : err)); }
+        });
+    }
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+    /* ---------- zapis ---------- */
+    const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error('baza nie odpowiedziała w ' + Math.round(ms / 1000) + ' s — sprawdź połączenie (zapis może jeszcze zostać wykonany po jego powrocie)')), ms))]);
+    async function run(a, steward) {
+        const prev = assigneeOf(a);
+        const selfRelease = !steward && prev && String(prev.id) === myKey();   // przypisany może zwolnić własną apelację
+        if (!canAssign() && !selfRelease) return alert('Przypisywanie apelacji jest dostępne dla Głównych Stewardów, ROOT i stewardów z uprawnieniem „Przypisywanie zgłoszeń” (ASSIGN).');
+        const me = loggedInSteward.nick;
+        if (steward && verdictJudges(a).map(norm).includes(norm(steward.nick))) return alert('Nie można przypisać apelacji stewardowi, który wydał werdykt zaskarżony tą apelacją (' + steward.nick + ').');
+        if (steward && prev && String(prev.id) === steward.id) { closeModal(); return alert('Nic do zrobienia: ' + steward.nick + ' już rozpatruje apelację ' + a.appealId + '.'); }
+        if (!steward && !prev) { closeModal(); return alert('Apelacja ' + a.appealId + ' nie ma przypisania.'); }
+        if (steward && isParty(a, steward.id) && !confirm('Konflikt interesów: ' + steward.nick + ' jest stroną sprawy ' + a.caseId + ' (zgłaszający, oskarżony albo apelujący).\n\nPrzypisać apelację ' + a.appealId + ' mimo to?')) return;
+        if (steward && prev && !confirm('Przepisać apelację ' + a.appealId + ' ze stewarda ' + prev.nick + ' na: ' + steward.nick + '?')) return;
+
+        const path = assignedPath(a), ts = Date.now();
+        const val = steward ? Object.assign({ id: steward.id, nick: steward.nick, ts }, noBy ? {} : { by: String(me || '').slice(0, 60) }) : null;
+        if (typeof showToast === 'function') showToast('⚖️ Zapisuję…', a.appealId);
+        try {
+            try { await withTimeout(database.ref(path).set(val), 15000); }
+            catch (err) {
+                // Reguły bazy mogły odrzucić dodatkowe pole „by” — ponawiamy raz bez niego.
+                if (steward && !noBy && /PERMISSION_DENIED/i.test(String(err && (err.code || err.message)))) { noBy = true; delete val.by; await withTimeout(database.ref(path).set(val), 15000); }
+                else throw err;
+            }
+        } catch (err) {
+            return alert(typeof friendlyWriteError === 'function' ? friendlyWriteError(err, 'Nie udało się zapisać przypisania apelacji') : 'Nie udało się zapisać przypisania apelacji: ' + (err && err.message));
+        }
+
+        // Najpierw to, co widzi użytkownik (lokalny stan do czasu odświeżenia z bazy); dziennik zapisujemy na końcu.
+        const c = findCase(a.caseId);
+        if (c) { if (!c.appealAssignments || typeof c.appealAssignments !== 'object') c.appealAssignments = {}; if (val) c.appealAssignments[akey(a.appealId)] = val; else delete c.appealAssignments[akey(a.appealId)]; }
+        closeModal();
+        if (typeof showToast === 'function') showToast(steward ? '✅ Przypisano: ' + steward.nick : '✅ Zdjęto przypisanie', a.appealId + ' · sprawa ' + a.caseId);
+        if (typeof renderAdmin === 'function') renderAdmin();
+        if (typeof logAction === 'function') {
+            const text = steward ? 'Przypisano apelację ' + a.appealId + ' stewardowi ' + steward.nick + (prev ? ' (wcześniej: ' + prev.nick + ')' : '') + '.' : (selfRelease ? 'Zwolniono apelację ' + a.appealId + ' (rezygnacja przypisanego stewarda).' : 'Zdjęto przypisanie z apelacji ' + a.appealId + '.');
+            await logAction(me, 'APPEAL', a.caseId, text, { items: [{ path, data: prev }] });
+        }
+    }
+
+    document.addEventListener('click', e => {
+        const t = e.target.closest ? e.target.closest('[data-f138="row"],[data-f138="release"]') : null;
+        if (!t) return;
+        if (t.dataset.f138 === 'row') openModal(t.dataset.appeal);
+        else { const a = findAppeal(t.dataset.appeal); if (a) run(a, null).catch(err => alert('Nie udało się zwolnić apelacji: ' + (err && err.message ? err.message : err))); }
+    });
+
+    /* ---------- powiadomienie dla przypisanego stewarda ---------- */
+    function notifyAssignee() {
+        if (!isStaff() || !appeals().length) return;
+        const key = 'fia138_seen_' + myKey(), stored = lsGet(key, null);
+        const first = !stored || typeof stored !== 'object';
+        const seen = first ? {} : stored, next = {};
+        appeals().forEach(a => {
+            const x = isOpen(a) ? assigneeOf(a) : null;
+            if (!x || String(x.id) !== myKey()) return;
+            next[a.appealId] = x.ts || 0;
+            if (first || seen[a.appealId] === next[a.appealId]) return;
+            if (x.by && x.by !== loggedInSteward.nick && typeof pushAdminNotification === 'function') {
+                pushAdminNotification('appeal', '👤 Przypisano Ci apelację ' + a.appealId, 'Przez: ' + x.by + ' · sprawa ' + a.caseId + (a.nick ? ' · apelujący: ' + a.nick : ''), a.appealId);
+            }
+        });
+        lsSet(key, next); // pierwsze uruchomienie tylko zapamiętuje stan — bez zalewu powiadomień o starych przypisaniach
+    }
+
+    /* =====================================================================
+       BLOKADA PRZYPISANEJ APELACJI
+       ===================================================================== */
+    const loggedAt = new Map();
+    function logBlock(a, what) {
+        try {
+            if (typeof logAction !== 'function') return;
+            const k = a.appealId + '|' + what, now = Date.now();
+            if (now - (loggedAt.get(k) || 0) < 10000) return;
+            loggedAt.set(k, now);
+            Promise.resolve(logAction(loggedInSteward.nick, 'APPEAL', a.caseId, '🔒 Zablokowano próbę: ' + what + ' — apelacja ' + a.appealId + ' jest przypisana do: ' + whoHas(a) + '.')).catch(e => console.warn('[138] log:', e));
+        } catch (e) { console.warn('[138] logBlock:', e); }
+    }
+    const hint = () => canAssign() ? 'Aby ją ruszyć, użyj przycisku „Przypisz…” przy apelacji: przepisz ją na innego stewarda albo zdejmij przypisanie.' : 'Tylko przypisany steward może ją rozpatrywać. Poproś Głównego Stewarda lub osobę z uprawnieniem ASSIGN o przepisanie apelacji lub zdjęcie przypisania.';
+    function stopAppeal(a, what) {
+        if (!a || !lockedForMe(a)) return false;
+        alert('🔒 Nie możesz wykonać akcji „' + what + '” — apelacja ' + a.appealId + ' jest przypisana do: ' + whoHas(a) + '.\n\n' + hint());
+        logBlock(a, what);
+        return true;
+    }
+    // Otwarte apelacje danej sprawy, które są przypisane do kogoś innego niż ja.
+    const lockedOfCase = caseId => { const k = String(caseId == null ? '' : caseId).trim(); return k && isStaff() ? appeals().filter(a => String(a.caseId || '').trim() === k && lockedForMe(a)) : []; };
+    function stopCase(caseId, what) {
+        const list = lockedOfCase(caseId);
+        if (!list.length) return false;
+        alert('🔒 Nie możesz wykonać akcji „' + what + '” — do sprawy ' + list[0].caseId + ' jest otwarta apelacja ' + list.map(x => x.appealId + ' (' + whoHas(x) + ')').join(', ') + ' przypisana do innego stewarda.\n\n' + hint());
+        list.forEach(x => logBlock(x, what));
+        return true;
+    }
+    function guardAppeal(name, what, idOf) {
+        const orig = window[name];
+        if (typeof orig !== 'function') { console.warn('[138] brak funkcji', name); return; }
+        window[name] = function () {
+            let stop = false;
+            try { stop = stopAppeal(findAppeal(idOf.apply(this, arguments)), what); } catch (e) { console.warn('[138] guard ' + name, e); }
+            if (stop) return Promise.resolve();
+            return orig.apply(this, arguments);
+        };
+    }
+    function guardCase(name, what, idOf) {
+        const orig = window[name];
+        if (typeof orig !== 'function') { console.warn('[138] brak funkcji', name); return; }
+        window[name] = function () {
+            let stop = false;
+            try { stop = stopCase(idOf.apply(this, arguments), what); } catch (e) { console.warn('[138] guard ' + name, e); }
+            if (stop) return Promise.resolve();
+            return orig.apply(this, arguments);
+        };
+    }
+    guardAppeal('acceptAppeal', 'przyjęcie apelacji', id => id);
+    guardAppeal('rejectAppeal', 'odrzucenie apelacji', id => id);
+    guardAppeal('transferAppealToVerdict', 'rozpatrzenie apelacji (werdykt)', (caseId, driverId, appealId) => appealId);
+    guardCase('updateStatus', 'zmiana statusu zgłoszenia', id => id);
+    guardCase('transferToVerdictPanel', 'przejście do werdyktu', id => id);
+    if (window.fiaVerdictApproval && typeof window.fiaVerdictApproval.guard === 'function') {
+        const baseGuard = window.fiaVerdictApproval.guard;
+        window.fiaVerdictApproval.guard = function (caseId) {
+            if (baseGuard.apply(this, arguments)) return true;      // wcześniejsze blokady mają pierwszeństwo
+            try {
+                const appId = appealIdIn($('caseId') ? $('caseId').value : '');
+                if (appId) return stopAppeal(findAppeal(appId), 'wysłanie werdyktu apelacji');
+                return stopCase(caseId, 'wysłanie werdyktu');
+            } catch (e) { console.warn('[138] guard werdyktu:', e); return false; }
+        };
+    } else console.warn('[138] brak fiaVerdictApproval.guard — werdykt z panelu nie jest chroniony blokadą przypisanej apelacji');
+
+    /* ---------- wygląd ---------- */
+    function decorate() {
+        if (!isStaff()) return;
+        const can = canAssign();
+        document.querySelectorAll('#adminAppealsTableBody tr').forEach(tr => {
+            const cell = tr.lastElementChild, idEl = tr.querySelector('td strong');
+            if (!cell || !idEl || cell.dataset.f138 === '1') return;
+            const a = findAppeal(idEl.textContent.trim()); if (!a) return;
+            cell.dataset.f138 = '1';
+            const open = isOpen(a), asg = open ? assigneeOf(a) : null, mine = !!asg && String(asg.id) === myKey(), locked = !!asg && !mine;
+            const box = cell.querySelector('.action-btns');
+            if (asg) {
+                const label = mine ? '🔒 Tylko Ty' : '🔒 ' + asg.nick;
+                const title = mine ? 'Apelacja przypisana do Ciebie — dla pozostałych stewardów (także Głównego Stewarda/ROOT) jest zablokowana. „Zwolnij” ją odblokuje.' : 'Apelacja zablokowana — rozpatruje: ' + asg.nick + '. Tylko przypisany steward może ją ruszać.' + (can ? ' Użyj „Przypisz…”, aby przepisać ją albo zdjąć przypisanie.' : '');
+                const html = '<div><span class="case-chip ' + (mine ? 'chip-mine' : 'chip-assign') + '" title="' + esc(title) + '">' + esc(label) + '</span></div>';
+                if (box) box.insertAdjacentHTML('beforebegin', html); else cell.insertAdjacentHTML('beforeend', html);
+            }
+            if (locked) cell.querySelectorAll('.action-btns button').forEach(btn => {
+                if (!/acceptAppeal\(|rejectAppeal\(|transferAppealToVerdict\(/.test(btn.getAttribute('onclick') || '')) return;
+                btn.disabled = true; btn.classList.add('f138-locked-btn');
+                btn.title = '🔒 Apelacja ' + a.appealId + ' jest przypisana do: ' + asg.nick + ' — akcja zablokowana';
+            });
+            if (box && open) {
+                if (mine) box.insertAdjacentHTML('beforeend', '<button type="button" style="background:#374151;" data-f138="release" data-appeal="' + esc(a.appealId) + '" title="Zrezygnuj z tej apelacji — odblokuje ją dla innych">Zwolnij</button>');
+                if (can) box.insertAdjacentHTML('beforeend', '<button type="button" class="f138-assign-btn" style="background:#0f766e;" data-f138="row" data-appeal="' + esc(a.appealId) + '" title="Przypisz tę apelację wybranemu stewardowi">Przypisz…</button>');
+            }
+        });
+        // zgłoszenia z otwartą apelacją przypisaną komuś innemu
+        document.querySelectorAll('#adminTableBody .admin-row-cb').forEach(cb => {
+            const tr = cb.closest('tr'), cell = tr && tr.lastElementChild;
+            if (!cell || cell.dataset.f138 === '1') return;
+            const list = lockedOfCase(cb.dataset.id); if (!list.length) return;
+            cell.dataset.f138 = '1';
+            const box = cell.querySelector('.action-btns');
+            if (box) box.insertAdjacentHTML('beforebegin', '<div class="f138-note">🔒 Apelacja ' + esc(list.map(x => x.appealId + ' (' + whoHas(x) + ')').join(', ')) + ' jest przypisana — sprawę ruszać może tylko przypisany steward.</div>');
+            cell.querySelectorAll('.action-btns button').forEach(btn => {
+                if (!/updateStatus\(|transferToVerdictPanel\(/.test(btn.getAttribute('onclick') || '')) return;
+                btn.disabled = true; btn.classList.add('f138-locked-btn');
+                btn.title = '🔒 Do sprawy jest otwarta apelacja przypisana do innego stewarda — akcja zablokowana';
+            });
+        });
+    }
+
+    const rform = $('responseForm');
+    if (rform) rform.insertAdjacentHTML('beforebegin', '<div id="f138VerdictInfo"></div>');
+    function renderInfo() {
+        const box = $('f138VerdictInfo'); if (!box) return;
+        let html = '';
+        if (isStaff()) {
+            const raw = $('caseId') ? $('caseId').value : '', appId = appealIdIn(raw);
+            if (appId) {
+                const a = findAppeal(appId);
+                if (a && lockedForMe(a)) html = '🔒 Apelacja <b>' + esc(a.appealId) + '</b> jest przypisana do: <b>' + esc(whoHas(a)) + '</b> — werdykt w niej może wydać tylko ten steward.' + (canAssign() ? ' Aby ją przejąć, użyj „Przypisz…” w tabeli apelacji.' : '');
+            } else {
+                const list = lockedOfCase(String(raw).trim().split(/\s+/)[0]);
+                if (list.length) html = '🔒 Do sprawy <b>' + esc(list[0].caseId) + '</b> jest otwarta apelacja przypisana do: <b>' + esc(whoHas(list[0])) + '</b> — nowy werdykt w tej sprawie może wydać tylko ten steward.';
+            }
+        }
+        box.innerHTML = html;
+        box.style.display = html ? 'block' : 'none';
+    }
+    if ($('caseId')) $('caseId').addEventListener('input', renderInfo);
+
+    hook('renderAdmin', () => { decorate(); renderInfo(); notifyAssignee(); });
+    hook('transferToVerdictPanel', renderInfo);
+    hook('transferAppealToVerdict', renderInfo);
 })();
 </script>
 
