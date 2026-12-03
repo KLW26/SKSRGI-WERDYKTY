@@ -8947,7 +8947,7 @@ function fetchAndRenderHistory(discordId) {
                         ${extraDecisionsHtml(r.decisionData)}${verdictCustomHtml(r.decisionData)}
                         <strong>${currentLang === 'pl' ? 'Uzasadnienie' : 'Reasoning'}:</strong> <span style="font-style:italic; color:#94a3b8;">"${escapeHtml(r.decisionData.verdictDetails)}"</span><br>
                         ${hasEvidence(r) ? `<strong>${currentLang === 'pl' ? 'Dowód' : 'Evidence'}:</strong> ${renderEvidenceHtml(r)}<br>` : ''}
-                        <small style="color:#64748b;">Sędzia: ${escapeHtml(r.decisionData.judge)}</small>
+                        <small style="color:#64748b;">${isAppealVerdictReport(r) ? verdictJudgeCaption(r) : 'Sędzia'}: ${escapeHtml(r.decisionData.judge)}</small>
                         <div style="margin-top:8px;">
                             <button type="button" style="background:#065f46; color:#fff; border:none; border-radius:4px; padding:4px 10px; font-size:11px; cursor:pointer;" onclick="renderVerdictToPng('${jsAttr(r.id)}', this)">🖼 ${currentLang === 'pl' ? 'Pobierz jako PNG' : 'Download as PNG'}</button>
                         </div>
@@ -9014,7 +9014,7 @@ function fetchAndRenderHistory(discordId) {
                             <strong>${currentLang === 'pl' ? 'Kara' : 'Penalty'}:</strong> Czasowa: ${escapeHtml(dv.timePenalty || 'brak')}, Punkty: ${escapeHtml(dv.pointsPenalty || '0')}<br>
                             ${extraDecisionsHtml(dv)}${verdictCustomHtml(dv)}
                             <strong>${currentLang === 'pl' ? 'Uzasadnienie' : 'Reasoning'}:</strong> <span style="font-style:italic; color:#94a3b8;">"${escapeHtml(dv.verdictDetails)}"</span><br>
-                            <small style="color:#64748b;">Sędzia: ${escapeHtml(dv.judge)}</small>
+                            <small style="color:#64748b;">${verdictJudgeCaption({ isAppealVerdict: true })}: ${escapeHtml(dv.judge)}</small>
                             ${renderOriginalVerdictBox(dv, a.caseId)}
                         </div>
                     </div>
@@ -9500,7 +9500,7 @@ function renderAdmin() {
                             ${extraDecisionsHtml(r.decisionData)}${verdictCustomHtml(r.decisionData)}
                             <span style="font-style:italic; color:#94a3b8;">"${escapeHtml(r.decisionData.verdictDetails)}"</span><br>
                             ${hasEvidence(r) ? `<strong>Dowód:</strong> ${renderEvidenceHtml(r)}<br>` : ''}
-                            <small style="color:#64748b;">Sędzia: ${escapeHtml(r.decisionData.judge)}</small>
+                            <small style="color:#64748b;">${isAppealVerdictReport(r) ? 'Apelację rozpatrzył' : 'Sędzia'}: ${escapeHtml(r.decisionData.judge)}</small>
                             ${renderOriginalVerdictBox(r.decisionData, r.id)}
                         </div>
                     ` : ''}
@@ -9563,7 +9563,7 @@ function renderAdmin() {
                         <strong>Kara:</strong> ${escapeHtml(dv.timePenalty || 'brak')} / ${escapeHtml(dv.pointsPenalty || '0')} pkt<br>
                         ${extraDecisionsHtml(dv)}${verdictCustomHtml(dv)}
                         <span style="font-style:italic; color:#94a3b8;">"${escapeHtml(dv.verdictDetails)}"</span><br>
-                        <small style="color:#64748b;">Sędzia: ${escapeHtml(dv.judge)}</small>
+                        <small style="color:#64748b;">Apelację rozpatrzył: ${escapeHtml(dv.judge)}</small>
                         ${renderOriginalVerdictBox(dv, a.caseId)}
                     </div>
                 `;
@@ -17192,7 +17192,7 @@ function renderDecisions() {
           <div class="dec-parties">${escapeHtml(r.nick || "?")} <span style="color:var(--text-muted); font-weight:400;">vs</span> ${escapeHtml(r.accusedNick || "?")} <span style="color:var(--text-muted); font-weight:400; font-size:11px;">· ${escapeHtml(r.category || "")}</span></div>
           <div class="dec-verdict">⚖️ <b>${escapeHtml(d.decision)}</b>${penal ? ` — <b>${escapeHtml(d.guiltyNick || r.accusedNick || "?")}</b>${p ? ": " + escapeHtml(p) : ""}` : (d.noOneGuilty ? " — nikt nie jest winny" : "")}</div>
           ${reason ? `<div class="dec-reason">„${escapeHtml(reason.length > 260 ? reason.slice(0, 259) + "…" : reason)}”</div>` : ""}
-          <div style="font-size:10px; color:var(--text-muted); margin-top:4px;">Sędzia: ${escapeHtml(d.judge || "—")}</div>
+          <div style="font-size:10px; color:var(--text-muted); margin-top:4px;">${isAppealVerdictReport(r) ? "Apelację rozpatrzył" : "Sędzia"}: ${escapeHtml(d.judge || "—")}</div>
         </div>`;
     }).join("") + (list.length > decLimit ? `<button type="button" class="btn-secondary" style="width:100%;" onclick="showMoreDecisions()">Pokaż więcej (${list.length - decLimit})</button>` : "")
     : `<div class="stat-empty-msg">Brak decyzji dla wybranych filtrów.</div>`;
