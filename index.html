@@ -25239,8 +25239,7 @@ wrapAfter("renderAdminChatBox", () => render(false));
             if (box) box.insertAdjacentHTML('beforebegin', '<div class="f137-note">🔒 Wydałeś werdykt w tej sprawie — nie możesz rozpatrywać tej apelacji.</div>');
             cell.querySelectorAll('.action-btns button').forEach(btn => {
                 if (!/acceptAppeal\(|rejectAppeal\(|transferAppealToVerdict\(/.test(btn.getAttribute('onclick') || '')) return;
-                btn.disabled = true; btn.classList.add('f137-locked-btn');
-                btn.title = '🔒 Apelacja ' + a.appealId + ' dotyczy werdyktu wydanego przez Ciebie — rozpatruje ją inny steward';
+                btn.remove();   // sędzia od werdyktu w ogóle nie widzi Przyjmij / Odrzuć / Rozpatrz werdykt (zostaje napis 🔒)
             });
         });
         // tabela zgłoszeń: sprawa z otwartą apelacją od mojego werdyktu
