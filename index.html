@@ -3321,6 +3321,56 @@
     </div>
   </div>
 
+  <div id="verdictEditModal" class="desc-modal">
+    <div class="desc-box">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+        <h2 class="section-title" id="verdictEditModalTitle" style="margin-bottom: 0;">Edycja werdyktu</h2>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:10px; background: var(--bg-deep); padding: 14px; border-radius: 4px; border: 1px dashed var(--red);">
+        <p style="font-size: 11px; color: var(--red-text); margin-bottom: 4px;">Edytujesz werdykt, który został już wydany (także przez innego sędziego). Zmiana zostanie zapisana w logach z możliwością przywrócenia poprzedniej wersji. Nie wysyła ona automatycznie nowej wiadomości na Discorda — użyj przycisku „🔁 Wyślij ponownie” przy werdykcie.</p>
+        <div id="editVerdictInfo" style="font-size: 11px; color: var(--text-dim); line-height: 1.6;"></div>
+
+        <div class="field">
+          <label>Decyzja</label>
+          <select id="editVerdictDecision">
+            <option value="">Wybierz...</option>
+            <option value="Brak naruszenia">Brak naruszenia</option>
+            <option value="Naruszenie – ostrzeżenie">Naruszenie – ostrzeżenie</option>
+            <option value="Naruszenie – kara czasowa">Naruszenie – kara czasowa</option>
+            <option value="Naruszenie – Punkty Karne">Naruszenie – Punkty Karne</option>
+            <option value="Naruszenie – kara czasowa i punkty karne">Naruszenie – kara czasowa i punkty karne</option>
+            <option value="Naruszenie – dyskwalifikacja">Naruszenie – dyskwalifikacja</option>
+            <option value="Anulowanie kary">Anulowanie kary</option>
+            <option value="Apelacja rozpatrzona – Zmiana werdyktu">Apelacja rozpatrzona – Zmiana werdyktu</option>
+            <option value="Apelacja odrzucona – Werdykt podtrzymany">Apelacja odrzucona – Werdykt podtrzymany</option>
+          </select>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label>Kara czasowa</label>
+            <input type="text" id="editVerdictTime" placeholder="np. +5s / brak">
+          </div>
+          <div class="field">
+            <label>Punkty karne</label>
+            <input type="text" id="editVerdictPoints" placeholder="np. 2 pkt / 0 pkt">
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Uzasadnienie werdyktu</label>
+          <textarea id="editVerdictDetails" style="min-height: 100px;"></textarea>
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 8px; margin-top: 12px;">
+        <button class="btn-success" onclick="saveEditedVerdict()" style="flex:1;">💾 Zapisz Zmiany w Werdykcie</button>
+        <button class="btn-secondary" onclick="closeVerdictEditModal()" style="flex:1;">Zamknij</button>
+      </div>
+    </div>
+  </div>
+
   <div id="logVerdictPreviewModal" class="desc-modal">
     <div class="desc-box">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
@@ -4281,6 +4331,9 @@
                             <label style="display: flex; align-items: center; gap: 10px; text-transform: none; font-size: 12px; color: var(--text); cursor: pointer;">
                                 <input type="checkbox" id="perm_edit_appeal_verdicts" style="width: auto; margin: 0; cursor: pointer;"> Edycja werdyktów wydanych w apelacji (APPVERDICT)
                             </label>
+                            <label style="display: flex; align-items: center; gap: 10px; text-transform: none; font-size: 12px; color: var(--text); cursor: pointer;">
+                                <input type="checkbox" id="perm_edit_verdicts" style="width: auto; margin: 0; cursor: pointer;"> Edycja wydanych werdyktów (także innych sędziów) (EDITVERDICT)
+                            </label>
                             <label style="display: flex; align-items: center; gap: 10px; text-transform: none; font-size: 12px; color: var(--text); cursor: pointer; border-top: 1px dashed var(--border); padding-top: 8px; margin-top: 4px;">
                                 <input type="checkbox" id="perm_no_block" style="width: auto; margin: 0; cursor: pointer;"> Nie blokuj niczego — pełne pominięcie wszystkich blokad strony (NOBLOCK)
                             </label>
@@ -5070,7 +5123,7 @@ const R2_WORKER_URL = "https://fia-upload-presign.andrzejkedzior170.workers.dev"
 const LEAGUE_OWNER_PERMISSIONS = {
     review_incidents: true, review_appeals: true, manage_users: true, access_trash: true,
     edit_reports: true, edit_notes: true, edit_appeals: true, clear_chat: true, manage_settings: true,
-    delete_verdicts: true, delete_reports: true, delete_appeals: true, edit_appeal_verdicts: true, no_lock_restrictions: true, assign_cases: true, assign_appeals: true
+    delete_verdicts: true, delete_reports: true, delete_appeals: true, edit_appeal_verdicts: true, edit_verdicts: true, no_lock_restrictions: true, assign_cases: true, assign_appeals: true
 };
 function isOwnerId(discordId) {
     const uid = currentUid();
@@ -9509,6 +9562,7 @@ function renderAdmin() {
                                     <button style="background:#1565c0; color:#fff; border:none; border-radius:4px; padding:2px 6px; font-size:10px; cursor:pointer; white-space:nowrap;" onclick="resendVerdict('${jsAttr(r.id)}')">🔁 Wyślij ponownie</button>
                                     <button style="background:#065f46; color:#fff; border:none; border-radius:4px; padding:2px 6px; font-size:10px; cursor:pointer; white-space:nowrap;" onclick="renderVerdictToPng('${jsAttr(r.id)}', this)">🖼 PNG</button>
                                     <button style="background:#374151; color:#fff; border:none; border-radius:4px; padding:2px 6px; font-size:10px; cursor:pointer; white-space:nowrap;" onclick="openCaseVerdictPreview('${jsAttr(r.id)}')">👁 Podgląd</button>
+                                    ${ canEditIssuedVerdict(r) ? `<button style="background:#6d28d9; color:#fff; border:none; border-radius:4px; padding:2px 6px; font-size:10px; cursor:pointer; white-space:nowrap;" onclick="openVerdictEditModal('${jsAttr(r.id)}')">✎ Edytuj werdykt</button>` : ''}
                                     ${ (isRoot || perms.delete_verdicts) ? `<button style="background:#4b5563; color:#fff; border:none; border-radius:4px; padding:2px 6px; font-size:10px; cursor:pointer; white-space:nowrap;" onclick="deleteVerdict('${jsAttr(r.id)}')">✕ Usuń werdykt</button>` : ''}
                                 </div>
                             </div>
@@ -10536,6 +10590,133 @@ async function saveEditedAppealVerdict() {
 
         alert(currentLang === 'pl' ? "Werdykt apelacji został zaktualizowany." : "Appeal verdict has been updated.");
         closeAppealVerdictEditModal();
+    } catch (err) {
+        alert("Błąd: " + err.message);
+    }
+}
+
+// === Edycja wydanego werdyktu (także wystawionego przez innego sędziego) ===
+// Uprawnienie: Główny Steward / ROOT albo steward z edit_verdicts (EDITVERDICT). Werdykt wydany
+// w wyniku apelacji może edytować też steward z dotychczasowym uprawnieniem edit_appeal_verdicts.
+function canEditIssuedVerdict(r) {
+    if (!loggedInSteward) return false;
+    const isRootEV = loggedInSteward.role === "ROOT" || loggedInSteward.role === "Główny Steward";
+    const p = loggedInSteward.permissions || {};
+    if (isRootEV || p.edit_verdicts) return true;
+    return !!(p.edit_appeal_verdicts && r && isAppealVerdictReport(r));
+}
+
+let currentlyEditedVerdictCaseId = null;
+
+function openVerdictEditModal(caseId) {
+    const pl = currentLang === 'pl';
+    const relatedCase = globalIncidents.find(r => r.id === caseId);
+    if (!canEditIssuedVerdict(relatedCase)) {
+        alert(pl ? "Brak uprawnień do edycji wydanych werdyktów." : "Not authorized to edit issued verdicts.");
+        return;
+    }
+    if (!relatedCase || !relatedCase.decisionData) {
+        alert(pl ? "Brak wydanego werdyktu do edycji dla tej sprawy." : "No issued verdict to edit for this case.");
+        return;
+    }
+    const d = relatedCase.decisionData;
+
+    currentlyEditedVerdictCaseId = caseId;
+    document.getElementById("verdictEditModalTitle").textContent = `${pl ? 'Edycja werdyktu' : 'Edit verdict'} ${caseId}`;
+
+    const infoParts = [];
+    infoParts.push(`${isAppealVerdictReport(relatedCase) ? (pl ? 'Apelację rozpatrzył' : 'Appeal reviewed by') : (pl ? 'Sędzia' : 'Judge')}: <strong style="color:var(--text);">${escapeHtml(d.judge || "—")}</strong>${d.issuedAt ? ' | ' + escapeHtml(formatTimestamp(d.issuedAt)) : ''}`);
+    const extraHtml = extraDecisionsHtml(d);
+    if (extraHtml) infoParts.push(`${extraHtml}<em>${pl ? '(dodatkowe decyzje i rubryki pozostają bez zmian)' : '(additional decisions and fields stay unchanged)'}</em>`);
+    document.getElementById("editVerdictInfo").innerHTML = infoParts.join("<br>");
+
+    (function () {
+        const s = document.getElementById("editVerdictDecision"), v = d.decision || "";
+        Array.from(s.querySelectorAll("option[data-li-temp]")).forEach(o => o.remove());
+        if (v && !Array.from(s.options).some(o => o.value === v)) { const o = new Option(v + " (usunięta z listy)", v); o.dataset.liTemp = "1"; s.add(o); }
+    })();
+    document.getElementById("editVerdictDecision").value = d.decision || "";
+    document.getElementById("editVerdictTime").value = d.timePenalty || "";
+    document.getElementById("editVerdictPoints").value = d.pointsPenalty || "";
+    document.getElementById("editVerdictDetails").value = d.verdictDetails || "";
+
+    document.getElementById("verdictEditModal").style.display = "flex";
+}
+
+function closeVerdictEditModal() {
+    document.getElementById("verdictEditModal").style.display = "none";
+    currentlyEditedVerdictCaseId = null;
+}
+
+async function saveEditedVerdict() {
+    if (!currentlyEditedVerdictCaseId) return;
+    const pl = currentLang === 'pl';
+
+    const caseId = currentlyEditedVerdictCaseId;
+    const relatedCase = globalIncidents.find(r => r.id === caseId);
+    if (!canEditIssuedVerdict(relatedCase)) {
+        alert(pl ? "Brak uprawnień do edycji wydanych werdyktów." : "Not authorized to edit issued verdicts.");
+        return;
+    }
+    if (!relatedCase || !relatedCase.decisionData) {
+        alert(pl ? "Ten werdykt już nie istnieje (został usunięty)." : "This verdict no longer exists (it was deleted).");
+        closeVerdictEditModal();
+        return;
+    }
+
+    const newDecision = document.getElementById("editVerdictDecision").value;
+    const newTime = document.getElementById("editVerdictTime").value.trim() || "brak";
+    const newPoints = document.getElementById("editVerdictPoints").value.trim() || "0 pkt";
+    const newDetails = document.getElementById("editVerdictDetails").value.trim();
+
+    if (!newDecision || !newDetails) {
+        alert(pl ? "Pola Decyzja oraz Uzasadnienie nie mogą być puste!" : "Decision and Reasoning cannot be empty!");
+        return;
+    }
+
+    const oldDecisionData = relatedCase.decisionData;
+    const changes = [];
+    if ((oldDecisionData.decision || "") !== newDecision) changes.push(`decyzja: „${oldDecisionData.decision || "—"}” → „${newDecision}”`);
+    if ((oldDecisionData.timePenalty || "brak") !== newTime) changes.push(`kara czasowa: ${oldDecisionData.timePenalty || "brak"} → ${newTime}`);
+    if ((oldDecisionData.pointsPenalty || "0 pkt") !== newPoints) changes.push(`punkty: ${oldDecisionData.pointsPenalty || "0 pkt"} → ${newPoints}`);
+    if ((oldDecisionData.verdictDetails || "") !== newDetails) changes.push("uzasadnienie");
+    if (!changes.length) {
+        alert(pl ? "Nie wprowadzono żadnych zmian." : "No changes were made.");
+        return;
+    }
+
+    try {
+        const updatedDecisionData = {
+            ...oldDecisionData,
+            decision: newDecision,
+            timePenalty: newTime,
+            pointsPenalty: newPoints,
+            verdictDetails: newDetails
+        };
+        const updates = {};
+        updates[`incidents/${caseId}/decisionData`] = updatedDecisionData;
+        const restoreItems = [{ path: `incidents/${caseId}/decisionData`, data: cloneForRestore(oldDecisionData) }];
+
+        // Notatka „[Werdykt]: …” tworzona przy wydaniu werdyktu ma pokazywać aktualną treść — odświeżamy ją
+        // tylko wtedy, gdy nadal jest taką automatyczną notatką (ręcznie zmienionej nie ruszamy).
+        const oldNotes = relatedCase.notes;
+        if (typeof oldNotes === "string" && oldNotes.startsWith("[Werdykt]:")) {
+            const extras = getExtraDecisions(updatedDecisionData);
+            updates[`incidents/${caseId}/notes`] = `[Werdykt]: ${newDecision} | ${newTime} | ${extras.length ? "Dodatkowe: " + extraDecisionsText({ extraDecisions: extras }) + " | " : ""}Uzasadnienie: ${newDetails}`;
+            restoreItems.push({ path: `incidents/${caseId}/notes`, data: oldNotes });
+        }
+        await database.ref().update(updates);
+
+        const stewardNameEV = loggedInSteward ? loggedInSteward.nick : "ADMIN";
+        const origJudge = oldDecisionData.judge || "?";
+        await logAction(stewardNameEV, "VERDICT", caseId, `Zedytowano wydany werdykt sprawy ${caseId} (sędzia: ${origJudge}). Zmiany: ${changes.join("; ")}.`, {
+            items: restoreItems
+        }, updatedDecisionData);
+
+        alert(pl
+            ? "Werdykt został zaktualizowany. Aby wysłać poprawioną wersję na Discorda, użyj przycisku „Wyślij ponownie” przy werdykcie."
+            : "The verdict has been updated. To send the corrected version to Discord, use the \"Resend\" button next to the verdict.");
+        closeVerdictEditModal();
     } catch (err) {
         alert("Błąd: " + err.message);
     }
@@ -13854,22 +14035,23 @@ function autoAssignPermissions() {
     const pDeleteReports = document.getElementById("perm_delete_reports");
     const pDeleteAppeals = document.getElementById("perm_delete_appeals");
     const pEditAppealVerdicts = document.getElementById("perm_edit_appeal_verdicts");
+    const pEditVerdicts = document.getElementById("perm_edit_verdicts");
     const pNoBlock = document.getElementById("perm_no_block");
     const pAssign = document.getElementById("perm_assign");
     const pAssignApp = document.getElementById("perm_assign_appeals");
 
     if (role === "Główny Steward") {
         pReview.checked = true; pAppeals.checked = true; pUsers.checked = true; pTrash.checked = true; pEdit.checked = true; pNotes.checked = true; pEditAppeals.checked = true; pChat.checked = true; pSettings.checked = true;
-        pDeleteVerdicts.checked = true; pDeleteReports.checked = true; pDeleteAppeals.checked = true; pEditAppealVerdicts.checked = true; pNoBlock.checked = true; pAssign.checked = true; pAssignApp.checked = true;
+        pDeleteVerdicts.checked = true; pDeleteReports.checked = true; pDeleteAppeals.checked = true; pEditAppealVerdicts.checked = true; pEditVerdicts.checked = true; pNoBlock.checked = true; pAssign.checked = true; pAssignApp.checked = true;
     } else if (role === "Steward") {
         pReview.checked = true; pAppeals.checked = true; pUsers.checked = false; pTrash.checked = false; pEdit.checked = false; pNotes.checked = false; pEditAppeals.checked = false; pChat.checked = false; pSettings.checked = false;
-        pDeleteVerdicts.checked = false; pDeleteReports.checked = false; pDeleteAppeals.checked = false; pEditAppealVerdicts.checked = false; pNoBlock.checked = false; pAssign.checked = false; pAssignApp.checked = false;
+        pDeleteVerdicts.checked = false; pDeleteReports.checked = false; pDeleteAppeals.checked = false; pEditAppealVerdicts.checked = false; pEditVerdicts.checked = false; pNoBlock.checked = false; pAssign.checked = false; pAssignApp.checked = false;
     } else if (role === "Junior Steward") {
         pReview.checked = true; pAppeals.checked = false; pUsers.checked = false; pTrash.checked = false; pEdit.checked = false; pNotes.checked = false; pEditAppeals.checked = false; pChat.checked = false; pSettings.checked = false;
-        pDeleteVerdicts.checked = false; pDeleteReports.checked = false; pDeleteAppeals.checked = false; pEditAppealVerdicts.checked = false; pNoBlock.checked = false; pAssign.checked = false; pAssignApp.checked = false;
+        pDeleteVerdicts.checked = false; pDeleteReports.checked = false; pDeleteAppeals.checked = false; pEditAppealVerdicts.checked = false; pEditVerdicts.checked = false; pNoBlock.checked = false; pAssign.checked = false; pAssignApp.checked = false;
     } else {
         pReview.checked = false; pAppeals.checked = false; pUsers.checked = false; pTrash.checked = false; pEdit.checked = false; pNotes.checked = false; pEditAppeals.checked = false; pChat.checked = false; pSettings.checked = false;
-        pDeleteVerdicts.checked = false; pDeleteReports.checked = false; pDeleteAppeals.checked = false; pEditAppealVerdicts.checked = false; pNoBlock.checked = false; pAssign.checked = false; pAssignApp.checked = false;
+        pDeleteVerdicts.checked = false; pDeleteReports.checked = false; pDeleteAppeals.checked = false; pEditAppealVerdicts.checked = false; pEditVerdicts.checked = false; pNoBlock.checked = false; pAssign.checked = false; pAssignApp.checked = false;
     }
 }
 
@@ -13906,6 +14088,7 @@ async function saveSteward(event) {
         delete_reports: document.getElementById("perm_delete_reports").checked,
         delete_appeals: document.getElementById("perm_delete_appeals").checked,
         edit_appeal_verdicts: document.getElementById("perm_edit_appeal_verdicts").checked,
+        edit_verdicts: document.getElementById("perm_edit_verdicts").checked,
         no_lock_restrictions: document.getElementById("perm_no_block").checked,
         assign_cases: document.getElementById("perm_assign").checked,
         assign_appeals: document.getElementById("perm_assign_appeals").checked
@@ -13948,6 +14131,7 @@ function editSteward(discordId) {
     document.getElementById("perm_delete_reports").checked = stewardDeletePerm(st.permissions, "delete_reports");
     document.getElementById("perm_delete_appeals").checked = stewardDeletePerm(st.permissions, "delete_appeals");
     document.getElementById("perm_edit_appeal_verdicts").checked = !!st.permissions?.edit_appeal_verdicts;
+    document.getElementById("perm_edit_verdicts").checked = !!st.permissions?.edit_verdicts;
     document.getElementById("perm_no_block").checked = !!st.permissions?.no_lock_restrictions;
     document.getElementById("perm_assign").checked = !!st.permissions?.assign_cases;
     document.getElementById("perm_assign_appeals").checked = !!st.permissions?.assign_appeals;
@@ -14193,6 +14377,7 @@ function renderStewardsTable() {
         if (stewardDeletePerm(st.permissions, "delete_reports")) permsHtml += `<span class="badge" style="background:#b91c1c; font-size:9px; margin-right:4px; padding:1px 4px; color:white; border: 1px solid #7f1d1d;" title="Usuwanie Zgłoszeń">DELINC</span>`;
         if (stewardDeletePerm(st.permissions, "delete_appeals")) permsHtml += `<span class="badge" style="background:#be123c; font-size:9px; margin-right:4px; padding:1px 4px; color:white; border: 1px solid #881337;" title="Usuwanie Apelacji">DELAPP</span>`;
         if (st.permissions?.edit_appeal_verdicts) permsHtml += `<span class="badge" style="background:#9333ea; font-size:9px; margin-right:4px; padding:1px 4px; color:white; border: 1px solid #6b21a8;" title="Edycja Werdyktów Apelacji">APPVERDICT</span>`;
+        if (st.permissions?.edit_verdicts) permsHtml += `<span class="badge" style="background:#7c3aed; font-size:9px; margin-right:4px; padding:1px 4px; color:white; border: 1px solid #5b21b6;" title="Edycja Wydanych Werdyktów (także innych sędziów)">EDITVERDICT</span>`;
         if (st.permissions?.no_lock_restrictions) permsHtml += `<span class="badge" style="background:#0891b2; font-size:9px; margin-right:4px; padding:1px 4px; color:white; border: 1px solid #0e7490;" title="Nie Blokuj Niczego — Pełne Pominięcie Wszystkich Blokad">NOBLOCK</span>`;
 
         if (!permsHtml) permsHtml = `<span style="color:var(--text-muted); font-size:11px;">Brak</span>`;
@@ -16771,7 +16956,7 @@ window.addEventListener("submit", e => {
    11. SKRÓTY KLAWISZOWE
    ============================================================ */
 const MODAL_CLOSERS = {
-    descModal: "closeDescModal", appealEditModal: "closeAppealEditModal", appealVerdictEditModal: "closeAppealVerdictEditModal",
+    descModal: "closeDescModal", appealEditModal: "closeAppealEditModal", appealVerdictEditModal: "closeAppealVerdictEditModal", verdictEditModal: "closeVerdictEditModal",
     logVerdictPreviewModal: "closeLogVerdictPreview", reportPreviewModal: "closeReportPreview", bulletinModal: "closeBulletin",
     adminLoginModal: "closeAdminLogin"
 };
@@ -18921,7 +19106,7 @@ function after(name, fn) {
 after("showSection", id => { kick(); if (id === "liveSection") renderLive(); });
 after("renderAdmin", () => decorateAdminRows(true));
 ["openDescModal", "closeDescModal", "toggleEditMode", "transferToVerdictPanel", "transferAppealToVerdict",
- "openAppealEditModal", "closeAppealEditModal", "openAppealVerdictEditModal", "closeAppealVerdictEditModal",
+ "openAppealEditModal", "closeAppealEditModal", "openAppealVerdictEditModal", "closeAppealVerdictEditModal", "openVerdictEditModal", "closeVerdictEditModal",
  "selectPlayerChatCase", "deselectPlayerChatCase", "handleStewardChatSelection", "openReportPreview", "closeReportPreview",
  "adminLogout", "logoutDiscordDriver", "finalizeAutoLogin"].forEach(n => after(n, () => { kick(); }));
 document.addEventListener("focusin", e => { if (e.target && e.target.id === "modalNotesField") kick(); });
@@ -24273,7 +24458,7 @@ function decorateTable() {
 
 // Wyszarza przyciski akcji w wierszach spraw/apelacji, które są zablokowane (czeka na nich werdykt do akceptacji).
 // ID spraw bierzemy z argumentów onclick="funkcja('FIA-1', …)"; pusty argument pomijamy.
-const LOCKABLE_BTN = /^\s*(updateStatus|transferToVerdictPanel|deleteReport|editIncidentId|deleteVerdict|transferAppealToVerdict|acceptAppeal|rejectAppeal|deleteAppeal|openAppealEditModal|openAppealVerdictEditModal)\(([^)]*)\)/;
+const LOCKABLE_BTN = /^\s*(updateStatus|transferToVerdictPanel|deleteReport|editIncidentId|deleteVerdict|transferAppealToVerdict|acceptAppeal|rejectAppeal|deleteAppeal|openAppealEditModal|openAppealVerdictEditModal|openVerdictEditModal)\(([^)]*)\)/;
 function lockedCaseOfToken(token) {
     if (!token) return null;
     const inc = findInc(token);
@@ -24450,6 +24635,8 @@ guardBefore("bulkStatusUpdate", "zmiana statusu zaznaczonych zgłoszeń", checke
 guardBefore("deleteVerdict", "usunięcie werdyktu", id => [id]);
 guardBefore("openAppealVerdictEditModal", "edycja werdyktu apelacji", caseId => [caseId]);
 guardBefore("saveEditedAppealVerdict", "edycja werdyktu apelacji", () => [currentlyEditedAppealVerdictCaseId]);
+guardBefore("openVerdictEditModal", "edycja werdyktu", caseId => [caseId]);
+guardBefore("saveEditedVerdict", "edycja werdyktu", () => [currentlyEditedVerdictCaseId]);
 guardBefore("acceptAppeal", "przyjęcie apelacji", (appealId, caseId) => [caseId, appealCaseOf(appealId)]);
 guardBefore("rejectAppeal", "odrzucenie apelacji", (appealId, caseId) => [caseId, appealCaseOf(appealId)]);
 guardBefore("openAppealEditModal", "edycja apelacji", appealId => [appealCaseOf(appealId)]);
