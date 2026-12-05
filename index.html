@@ -11878,7 +11878,7 @@ const VC_MAX_REASON_LINES = 40;
 // Tekst bezpieczny w XML (SVG): bez znaków sterujących i ze znakami specjalnymi zamienionymi na encje.
 function vcX(s) {
     return String(s == null ? "" : s)
-        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F  ]/g, "")
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u2028\u2029]/g, "")
         .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
