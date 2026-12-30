@@ -10419,31 +10419,6 @@ async function editIncidentId(oldId) {
     }
 }
 
-// Hurtowe usuwanie: Kosz + skasowanie oryginałów w JEDNYM zapisie i jeden wpis w dzienniku.
-// (Zapis element po elemencie przerysowywał stronę setki razy i ją zawieszał.)
-async function moveManyToTrash(type, records) {
-    const updates = {};
-    const restoreItems = [];
-    for (const record of records) {
-        const { id, ...data } = record;
-        const trashKey = database.ref("trash").push().key;
-        updates[`trash/${trashKey}`] = { type: type, originalId: id, data: data, deletedAt: firebase.database.ServerValue.TIMESTAMP };
-        const path = trashRestorePathFor(type, id);
-        updates[path] = null;
-        restoreItems.push({ path: path, data: cloneForRestore(data) });
-    }
-    if (restoreItems.length === 0) return;
-    const t0 = performance.now();
-    const saving = database.ref().update(updates);   // tu strona od razu przerysowuje listy
-    const t1 = performance.now();
-    await saving;
-    const t2 = performance.now();
-    const stewardName = loggedInSteward ? loggedInSteward.nick : "System/Steward";
-    await logAction(stewardName, "TRASH", `${restoreItems.length} elementów`, `Przeniesiono hurtowo ${restoreItems.length} obiektów typu [${type}] do Kosza systemowego: ${records.map(r => r.id).join(", ")}`, { items: restoreItems });
-    const sec = ms => (ms / 1000).toFixed(1) + " s";
-    console.log(`[usuwanie] sztuk: ${restoreItems.length}, rozmiar: ${Math.round(JSON.stringify(updates).length / 1024)} KB, strona: ${sec(t1 - t0)}, baza: ${sec(t2 - t1)}, dziennik: ${sec(performance.now() - t2)}`);
-}
-
 async function deleteReport(id) {
     if (!canDeleteReports()) {
         alert(currentLang === 'pl' ? "Brak uprawnień do usuwania zgłoszeń (DELINC)." : "Not authorized to delete reports (DELINC).");
@@ -10495,7 +10470,13 @@ async function deleteAllAppeals() {
         : `Are you sure you want to delete ALL appeals at once (${appealsSnapshot.length})? They will go to Trash and can be restored from there.`;
     if (!confirm(confirmMsg)) return;
     try {
-        await moveManyToTrash("appeal", appealsSnapshot);
+        const updates = {};
+        for (const a of appealsSnapshot) {
+            const { id: _drop, ...data } = a;
+            await moveToTrash("appeal", a.id, data);
+            updates[`appeals/${a.id}`] = null;
+        }
+        await database.ref().update(updates);
         alert(currentLang === 'pl' ? `Usunięto ${appealsSnapshot.length} apelacji. Możesz je przywrócić z Kosza.` : `Deleted ${appealsSnapshot.length} appeals. You can restore them from Trash.`);
     } catch (err) {
         alert((currentLang === 'pl' ? "Błąd podczas usuwania wszystkich apelacji: " : "Error deleting all appeals: ") + err.message);
@@ -11056,18 +11037,17 @@ async function bulkDelete() {
     if (selected.length === 0) return;
     if (!confirm(langData[currentLang].confirmDelete)) return;
     try {
-        const ids = new Set(Array.from(selected, cb => cb.getAttribute("data-id")));
-        const btn = document.getElementById("bulkDeleteBtn");
-        const label = btn.textContent;
-        btn.disabled = true;
-        btn.textContent = "Usuwam…";
-        await new Promise(r => setTimeout(r, 50));   // chwila, żeby napis zdążył się pokazać
-        try {
-            await moveManyToTrash("incident", globalIncidents.filter(r => ids.has(r.id)));
-        } finally {
-            btn.disabled = false;
-            btn.textContent = label;
+        const updates = {};
+        for (const cb of selected) {
+            const id = cb.getAttribute("data-id");
+            const report = globalIncidents.find(r => r.id === id);
+            if (report) {
+                const { id: _drop, ...data } = report;
+                await moveToTrash("incident", id, data);
+            }
+            updates[`incidents/${id}`] = null;
         }
+        await database.ref().update(updates);
         document.getElementById("selectAllCheckboxes").checked = false;
         updateBulkActionsBar();
         alert(`Usunięto ${selected.length} zgłoszeń. Możesz je przywrócić z Kosza.`);
